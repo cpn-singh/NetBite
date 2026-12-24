@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { fetchComparisons } from './api/client';
 import { TopBar } from './components/TopBar';
 import { DishComparisonCard } from './components/DishComparisonCard';
@@ -10,6 +10,8 @@ export function App() {
   const [localities, setLocalities] = useState([]);
   const [zomatoGold, setZomatoGold] = useState(false);
   const [swiggyOne, setSwiggyOne] = useState(false);
+  const [vegOnly, setVegOnly] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState('All');
   const [payment, setPayment] = useState('ANY');
 
   const [results, setResults] = useState([]);
@@ -45,6 +47,19 @@ export function App() {
     };
   }, [query, locality, zomatoGold, swiggyOne, payment]);
 
+  const categories = useMemo(() => {
+    const set = new Set(results.map((r) => r.category).filter(Boolean));
+    return Array.from(set).sort();
+  }, [results]);
+
+  const filteredResults = useMemo(() => {
+    return results.filter((dish) => {
+      if (vegOnly && !dish.is_veg) return false;
+      if (selectedCategory !== 'All' && dish.category !== selectedCategory) return false;
+      return true;
+    });
+  }, [results, vegOnly, selectedCategory]);
+
   const handleAddToCart = (dish) => {
     setCartItems((prev) => {
       const existing = prev.find((i) => i.dish_id === dish.dish_id);
@@ -79,7 +94,7 @@ export function App() {
   const totalCartCount = cartItems.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-[#F7F6F2] text-zinc-900">
       <TopBar
         query={query}
         onQueryChange={setQuery}
@@ -90,45 +105,55 @@ export function App() {
         onToggleZomatoGold={() => setZomatoGold((v) => !v)}
         swiggyOne={swiggyOne}
         onToggleSwiggyOne={() => setSwiggyOne((v) => !v)}
+        vegOnly={vegOnly}
+        onToggleVegOnly={() => setVegOnly((v) => !v)}
         payment={payment}
         onPaymentChange={setPayment}
+        categories={categories}
+        selectedCategory={selectedCategory}
+        onSelectCategory={setSelectedCategory}
         cartCount={totalCartCount}
         onOpenCart={() => setCartOpen(true)}
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-slate-400">
-            Showing <span className="font-semibold text-white">{results.length}</span> dishes with
-            true checkout totals (Base + Packaging + Delivery + Platform Fee + GST - Best Coupon)
+      <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+        {/* Summary Strip */}
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-zinc-600">
+            Showing <span className="font-bold text-zinc-900">{filteredResults.length}</span>{' '}
+            {filteredResults.length === 1 ? 'item' : 'items'} with real checkout totals
+            <span className="hidden sm:inline text-zinc-400">
+              {' '}
+              (Base + Packaging + Delivery + Platform Fee + GST − Best Coupon)
+            </span>
           </p>
         </div>
 
         {error && (
-          <div className="mb-6 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-300">
+          <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-700">
             {error}
           </div>
         )}
 
         {loading && results.length === 0 ? (
-          <div className="grid gap-4">
+          <div className="grid gap-5">
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="h-52 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/50"
+                className="h-64 animate-pulse rounded-2xl border border-stone-200 bg-white/80"
               />
             ))}
           </div>
-        ) : results.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-800 p-12 text-center">
-            <p className="text-base font-semibold text-slate-300">No matching dishes found</p>
-            <p className="mt-1 text-sm text-slate-500">
-              Try clearing your search or switching to All Localities.
+        ) : filteredResults.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-12 text-center">
+            <p className="text-base font-bold text-zinc-800">No matching items found</p>
+            <p className="mt-1 text-sm text-zinc-500">
+              Try clearing your search, disabling Pure Veg, or switching to All Localities.
             </p>
           </div>
         ) : (
           <div className="space-y-6">
-            {results.map((dish) => (
+            {filteredResults.map((dish) => (
               <DishComparisonCard
                 key={dish.dish_id}
                 dish={dish}
