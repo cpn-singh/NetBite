@@ -1,0 +1,440 @@
+from datetime import timedelta
+from decimal import Decimal
+from django.core.management.base import BaseCommand
+from django.utils import timezone
+
+from comparator.models import (
+    AppListing,
+    AppName,
+    Coupon,
+    CouponScope,
+    DiscountType,
+    Dish,
+    Restaurant,
+)
+
+
+class Command(BaseCommand):
+    help = "Seed popular chain restaurants, cafes, and QSR outlets across Delhi NCR / Noida."
+
+    def handle(self, *args, **options):
+        now = timezone.now()
+
+        # Clear existing seed data idempotently
+        AppListing.objects.all().delete()
+        Coupon.objects.all().delete()
+        Dish.objects.all().delete()
+        Restaurant.objects.all().delete()
+
+        restaurants_data = [
+            ("McDonald's", "Connaught Place", "Delhi NCR", 28.6315, 77.2167),
+            ("Domino's Pizza", "Sector 18 Noida", "Delhi NCR", 28.5708, 77.3261),
+            ("Starbucks", "Hauz Khas", "Delhi NCR", 28.5535, 77.1942),
+            ("KFC", "Rajouri Garden", "Delhi NCR", 28.6416, 77.1219),
+            ("Subway", "Sector 62 Noida", "Delhi NCR", 28.6279, 77.3649),
+            ("Burger King", "Saket", "Delhi NCR", 28.5245, 77.2066),
+        ]
+
+        restaurants = {}
+        for name, locality, city, lat, lon in restaurants_data:
+            restaurants[name] = Restaurant.objects.create(
+                name=name,
+                locality=locality,
+                city=city,
+                latitude=lat,
+                longitude=lon,
+            )
+
+        # (restaurant_name, dish_name, category, is_veg, base_prices_by_app)
+        # base_prices_by_app: {app: (item_base, packaging, delivery, platform_fee, is_estimated, mins_ago)}
+        dishes_spec = [
+            (
+                "McDonald's",
+                "McSpicy Chicken Burger",
+                "Burgers",
+                False,
+                {
+                    AppName.ZOMATO: ("215.00", "18.00", "39.00", "8.00", False, 6),
+                    AppName.SWIGGY: ("209.00", "15.00", "35.00", "7.00", False, 9),
+                    AppName.MAGICPIN: ("189.00", "12.00", "25.00", "3.00", False, 16),
+                    AppName.EATSURE: ("199.00", "0.00", "29.00", "0.00", True, 42),
+                },
+            ),
+            (
+                "McDonald's",
+                "McAloo Tikki Burger Meal",
+                "Burgers",
+                True,
+                {
+                    AppName.ZOMATO: ("199.00", "18.00", "39.00", "8.00", False, 8),
+                    AppName.SWIGGY: ("195.00", "15.00", "35.00", "7.00", False, 11),
+                    AppName.MAGICPIN: ("175.00", "12.00", "25.00", "3.00", False, 19),
+                },
+            ),
+            (
+                "McDonald's",
+                "Peri Peri Fries (Large)",
+                "Snacks",
+                True,
+                {
+                    AppName.ZOMATO: ("149.00", "12.00", "39.00", "8.00", False, 12),
+                    AppName.SWIGGY: ("145.00", "10.00", "35.00", "7.00", False, 10),
+                    AppName.MAGICPIN: ("129.00", "8.00", "25.00", "3.00", True, 35),
+                },
+            ),
+            (
+                "Domino's Pizza",
+                "Farmhouse Pizza (Medium)",
+                "Pizza",
+                True,
+                {
+                    AppName.ZOMATO: ("459.00", "25.00", "45.00", "10.00", False, 5),
+                    AppName.SWIGGY: ("449.00", "22.00", "40.00", "8.00", False, 7),
+                    AppName.MAGICPIN: ("399.00", "18.00", "29.00", "4.00", False, 15),
+                    AppName.EATSURE: ("429.00", "0.00", "29.00", "0.00", True, 38),
+                },
+            ),
+            (
+                "Domino's Pizza",
+                "Peppy Paneer Pizza (Medium)",
+                "Pizza",
+                True,
+                {
+                    AppName.ZOMATO: ("459.00", "25.00", "45.00", "10.00", False, 6),
+                    AppName.SWIGGY: ("449.00", "22.00", "40.00", "8.00", False, 8),
+                    AppName.MAGICPIN: ("405.00", "18.00", "29.00", "4.00", False, 20),
+                },
+            ),
+            (
+                "Domino's Pizza",
+                "Garlic Breadsticks & Dip",
+                "Snacks",
+                True,
+                {
+                    AppName.ZOMATO: ("139.00", "15.00", "45.00", "10.00", False, 14),
+                    AppName.SWIGGY: ("135.00", "12.00", "40.00", "8.00", False, 11),
+                    AppName.MAGICPIN: ("119.00", "10.00", "29.00", "4.00", False, 22),
+                },
+            ),
+            (
+                "Starbucks",
+                "Java Chip Frappuccino (Grande)",
+                "Cafe & Beverages",
+                True,
+                {
+                    AppName.ZOMATO: ("415.00", "25.00", "49.00", "10.00", False, 4),
+                    AppName.SWIGGY: ("405.00", "22.00", "44.00", "8.00", False, 7),
+                    AppName.MAGICPIN: ("375.00", "15.00", "32.00", "4.00", True, 30),
+                },
+            ),
+            (
+                "Starbucks",
+                "Caffe Latte (Grande)",
+                "Cafe & Beverages",
+                True,
+                {
+                    AppName.ZOMATO: ("345.00", "20.00", "49.00", "10.00", False, 6),
+                    AppName.SWIGGY: ("339.00", "18.00", "44.00", "8.00", False, 9),
+                    AppName.MAGICPIN: ("315.00", "15.00", "32.00", "4.00", False, 18),
+                },
+            ),
+            (
+                "Starbucks",
+                "New York Cheesecake",
+                "Desserts",
+                True,
+                {
+                    AppName.ZOMATO: ("365.00", "20.00", "49.00", "10.00", False, 10),
+                    AppName.SWIGGY: ("355.00", "18.00", "44.00", "8.00", False, 12),
+                    AppName.MAGICPIN: ("329.00", "15.00", "32.00", "4.00", True, 45),
+                },
+            ),
+            (
+                "KFC",
+                "Zinger Pro Burger",
+                "Burgers",
+                False,
+                {
+                    AppName.ZOMATO: ("249.00", "20.00", "42.00", "9.00", False, 5),
+                    AppName.SWIGGY: ("245.00", "18.00", "38.00", "7.00", False, 8),
+                    AppName.MAGICPIN: ("219.00", "12.00", "28.00", "3.00", False, 17),
+                    AppName.EATSURE: ("235.00", "0.00", "29.00", "0.00", True, 40),
+                },
+            ),
+            (
+                "KFC",
+                "Hot & Crispy Chicken (4 Pcs)",
+                "Chicken & Buckets",
+                False,
+                {
+                    AppName.ZOMATO: ("439.00", "28.00", "42.00", "9.00", False, 7),
+                    AppName.SWIGGY: ("429.00", "25.00", "38.00", "7.00", False, 9),
+                    AppName.MAGICPIN: ("389.00", "18.00", "28.00", "3.00", False, 21),
+                },
+            ),
+            (
+                "KFC",
+                "Veg Zinger Box Meal",
+                "Meals",
+                True,
+                {
+                    AppName.ZOMATO: ("319.00", "22.00", "42.00", "9.00", False, 11),
+                    AppName.SWIGGY: ("309.00", "20.00", "38.00", "7.00", False, 13),
+                    AppName.MAGICPIN: ("279.00", "15.00", "28.00", "3.00", False, 25),
+                },
+            ),
+            (
+                "Subway",
+                "Paneer Tikka Sub (6 Inch)",
+                "Sandwiches & Wraps",
+                True,
+                {
+                    AppName.ZOMATO: ("259.00", "18.00", "40.00", "8.00", False, 6),
+                    AppName.SWIGGY: ("255.00", "15.00", "35.00", "7.00", False, 8),
+                    AppName.MAGICPIN: ("229.00", "12.00", "25.00", "3.00", False, 15),
+                    AppName.EATSURE: ("239.00", "0.00", "25.00", "0.00", False, 4),
+                },
+            ),
+            (
+                "Subway",
+                "Roasted Chicken Strips Sub (6 Inch)",
+                "Sandwiches & Wraps",
+                False,
+                {
+                    AppName.ZOMATO: ("279.00", "18.00", "40.00", "8.00", False, 7),
+                    AppName.SWIGGY: ("275.00", "15.00", "35.00", "7.00", False, 10),
+                    AppName.MAGICPIN: ("245.00", "12.00", "25.00", "3.00", False, 19),
+                    AppName.EATSURE: ("259.00", "0.00", "25.00", "0.00", False, 5),
+                },
+            ),
+            (
+                "Subway",
+                "Double Dark Chocolate Cookie (2 Pcs)",
+                "Desserts",
+                True,
+                {
+                    AppName.ZOMATO: ("119.00", "10.00", "40.00", "8.00", False, 12),
+                    AppName.SWIGGY: ("115.00", "10.00", "35.00", "7.00", False, 14),
+                    AppName.EATSURE: ("105.00", "0.00", "25.00", "0.00", False, 6),
+                },
+            ),
+            (
+                "Burger King",
+                "Crispy Veg Double Patty Burger",
+                "Burgers",
+                True,
+                {
+                    AppName.ZOMATO: ("159.00", "15.00", "39.00", "8.00", False, 5),
+                    AppName.SWIGGY: ("155.00", "14.00", "35.00", "7.00", False, 7),
+                    AppName.MAGICPIN: ("139.00", "10.00", "25.00", "3.00", False, 14),
+                    AppName.EATSURE: ("149.00", "0.00", "25.00", "0.00", False, 3),
+                },
+            ),
+            (
+                "Burger King",
+                "Chicken Whopper",
+                "Burgers",
+                False,
+                {
+                    AppName.ZOMATO: ("239.00", "18.00", "39.00", "8.00", False, 6),
+                    AppName.SWIGGY: ("235.00", "15.00", "35.00", "7.00", False, 9),
+                    AppName.MAGICPIN: ("209.00", "12.00", "25.00", "3.00", False, 18),
+                    AppName.EATSURE: ("219.00", "0.00", "25.00", "0.00", False, 4),
+                },
+            ),
+            (
+                "Burger King",
+                "Chocolate Thick Shake",
+                "Cafe & Beverages",
+                True,
+                {
+                    AppName.ZOMATO: ("199.00", "15.00", "39.00", "8.00", False, 10),
+                    AppName.SWIGGY: ("189.00", "12.00", "35.00", "7.00", False, 11),
+                    AppName.MAGICPIN: ("169.00", "10.00", "25.00", "3.00", False, 20),
+                },
+            ),
+        ]
+
+        dish_count = 0
+        listing_count = 0
+        for r_name, d_name, cat, is_veg, apps in dishes_spec:
+            dish = Dish.objects.create(
+                restaurant=restaurants[r_name],
+                name=d_name,
+                category=cat,
+                is_veg=is_veg,
+            )
+            dish_count += 1
+            for app_name, (base, pkg, deliv, plat, est, mins) in apps.items():
+                slug = d_name.lower().replace(" ", "-")
+                AppListing.objects.create(
+                    dish=dish,
+                    app_name=app_name,
+                    deep_link=f"https://{app_name.lower()}.example.com/order/{slug}",
+                    item_base_price=Decimal(base),
+                    packaging_charge=Decimal(pkg),
+                    delivery_fee=Decimal(deliv),
+                    platform_fee=Decimal(plat),
+                    in_stock=True,
+                    confidence_score=0.72 if est else 0.98,
+                    is_estimated=est,
+                    last_synced=now - timedelta(minutes=mins),
+                )
+                listing_count += 1
+
+        coupons_spec = [
+            # Zomato
+            dict(
+                app_name=AppName.ZOMATO,
+                code="TRYNEW",
+                description="50% OFF up to ₹100 on orders above ₹159",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.PERCENT,
+                discount_value=Decimal("50"),
+                max_discount_cap=Decimal("100"),
+                min_order_value=Decimal("159"),
+            ),
+            dict(
+                app_name=AppName.ZOMATO,
+                code="ZOMATOPARTY",
+                description="Flat ₹120 OFF on orders above ₹349",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("120"),
+                min_order_value=Decimal("349"),
+            ),
+            dict(
+                app_name=AppName.ZOMATO,
+                code="HDFC125",
+                description="Flat ₹125 OFF on HDFC Cards above ₹399",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("125"),
+                min_order_value=Decimal("399"),
+                payment_tag="HDFC",
+            ),
+            dict(
+                app_name=AppName.ZOMATO,
+                code="GOLDVIP",
+                description="Extra ₹75 OFF for Zomato Gold above ₹249",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("75"),
+                min_order_value=Decimal("249"),
+                requires_membership=True,
+            ),
+            # Swiggy
+            dict(
+                app_name=AppName.SWIGGY,
+                code="WELCOME50",
+                description="50% OFF up to ₹90 on orders above ₹149",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.PERCENT,
+                discount_value=Decimal("50"),
+                max_discount_cap=Decimal("90"),
+                min_order_value=Decimal("149"),
+            ),
+            dict(
+                app_name=AppName.SWIGGY,
+                code="SWIGGYIT",
+                description="Flat ₹120 OFF on orders above ₹249",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("120"),
+                min_order_value=Decimal("249"),
+            ),
+            dict(
+                app_name=AppName.SWIGGY,
+                code="UPI50",
+                description="Flat ₹50 OFF via UPI above ₹199",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("50"),
+                min_order_value=Decimal("199"),
+                payment_tag="UPI",
+            ),
+            dict(
+                app_name=AppName.SWIGGY,
+                code="ONEPIZZA",
+                description="Flat ₹135 OFF on Pizza for Swiggy One above ₹399",
+                scope=CouponScope.CATEGORY,
+                target_name="Pizza",
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("135"),
+                min_order_value=Decimal("399"),
+                requires_membership=True,
+            ),
+            # Magicpin
+            dict(
+                app_name=AppName.MAGICPIN,
+                code="ONDC60",
+                description="Flat ₹60 OFF on ONDC orders above ₹179",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("60"),
+                min_order_value=Decimal("179"),
+            ),
+            dict(
+                app_name=AppName.MAGICPIN,
+                code="MAGIC100",
+                description="40% OFF up to ₹100 on orders above ₹249",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.PERCENT,
+                discount_value=Decimal("40"),
+                max_discount_cap=Decimal("100"),
+                min_order_value=Decimal("249"),
+            ),
+            dict(
+                app_name=AppName.MAGICPIN,
+                code="MAGICUPI",
+                description="Flat ₹45 OFF via UPI above ₹149",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("45"),
+                min_order_value=Decimal("149"),
+                payment_tag="UPI",
+            ),
+            # EatSure
+            dict(
+                app_name=AppName.EATSURE,
+                code="SURE100",
+                description="Flat ₹100 OFF on orders above ₹299",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("100"),
+                min_order_value=Decimal("299"),
+            ),
+            dict(
+                app_name=AppName.EATSURE,
+                code="EATSURE40",
+                description="40% OFF up to ₹120 on orders above ₹249",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.PERCENT,
+                discount_value=Decimal("40"),
+                max_discount_cap=Decimal("120"),
+                min_order_value=Decimal("249"),
+            ),
+            dict(
+                app_name=AppName.EATSURE,
+                code="FREEDEL",
+                description="Free Delivery on EatSure orders above ₹149",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.FREE_DELIVERY,
+                discount_value=Decimal("0"),
+                min_order_value=Decimal("149"),
+            ),
+        ]
+
+        for c in coupons_spec:
+            Coupon.objects.create(
+                expires_at=now + timedelta(days=30),
+                is_active=True,
+                **c,
+            )
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Seeded {len(restaurants)} chain outlets, {dish_count} items, "
+                f"{listing_count} listings, and {len(coupons_spec)} coupons."
+            )
+        )

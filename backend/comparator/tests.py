@@ -1,0 +1,172 @@
+from datetime import timedelta
+from decimal import Decimal
+from django.test import TestCase
+from django.utils import timezone
+
+from .pricing import (
+    CustomCouponInput,
+    calculate_coupon_discount,
+    evaluate_best_checkout,
+    filter_eligible_coupons,
+)
+
+
+class PricingEngineTests(TestCase):
+    def test_membership_waiver_above_199_and_gst(self):
+        # item=250, packaging=20, delivery=40, platform=6
+        # Without membership: food=270*0.05=13.50, service=46*0.18=8.28 => 270+46+13.50+8.28 = 337.78
+        res_no_mem = evaluate_best_checkout(
+            item_total=Decimal("250.00"),
+            packaging=Decimal("20.00"),
+            delivery_fee=Decimal("40.00"),
+            platform_fee=Decimal("6.00"),
+            coupons=[],
+            has_membership=False,
+        )
+        self.assertEqual(res_no_mem["effective_delivery_fee"], 40.0)
+        self.assertEqual(res_no_mem["food_gst"], 13.5)
+        self.assertEqual(res_no_mem["service_gst"], 8.28)
+        self.assertEqual(res_no_mem["final_price"], 337.78)
+
+        # With membership (>=199): delivery=0, service=6*0.18=1.08 => 270+6+13.50+1.08 = 290.58
+        res_mem = evaluate_best_checkout(
+            item_total=Decimal("250.00"),
+            packaging=Decimal("20.00"),
+            delivery_fee=Decimal("40.00"),
+            platform_fee=Decimal("6.00"),
+            coupons=[],
+            has_membership=True,
+        )
+        self.assertTrue(res_mem["membership_waiver_applied"])
+        self.assertEqual(res_mem["effective_delivery_fee"], 0.0)
+        self.assertEqual(res_mem["service_gst"], 1.08)
+        self.assertEqual(res_mem["final_price"], 290.58)
+
+    def test_best_coupon_and_next_best_nudge(self):
+        coupons = [
+            CustomCouponInput(
+                code="TRYNEW",
+                discount_type="PERCENT",
+                discount_value=Decimal("50"),
+                max_discount_cap=Decimal("80"),
+                min_order_value=Decimal("159"),
+            ),
+            CustomCouponInput(
+                code="SWIGGYIT",
+                discount_type="FLAT",
+                discount_value=Decimal("120"),
+                min_order_value=Decimal("249"),
+            ),
+        ]
+        res = evaluate_best_checkout(
+            item_total=Decimal("210.00"),
+            packaging=Decimal("15.00"),
+            delivery_fee=Decimal("35.00"),
+            platform_fee=Decimal("5.00"),
+            coupons=coupons,
+            has_membership=False,
+        )
+        self.assertEqual(res["applied_coupon"]["code"], "TRYNEW")
+        self.assertEqual(res["coupon_discount"], 80.0)
+        self.assertIsNotNone(res["next_best_coupon"])
+        self.assertEqual(res["next_best_coupon"]["code"], "SWIGGYIT")
+        self.assertEqual(res["next_best_coupon"]["amount_needed"], 39.0)
+        self.assertIn("Add ₹39 more to unlock ₹120 off with SWIGGYIT", res["next_best_coupon"]["message"])
+
+    def test_expired_and_payment_filtered_coupons(self):
+        now = timezone.now()
+        coupons = [
+            CustomCouponInput(
+                code="EXPIRED",
+                discount_value=Decimal("100"),
+                expires_at=now - timedelta(days=1),
+            ),
+            CustomCouponInput(
+                code="HDFC100",
+                discount_value=Decimal("100"),
+                payment_tag="HDFC",
+            ),
+        ]
+        elig_upi = filter_eligible_coupons(coupons, "Biryani", "Biryani", False, "UPI", now=now)
+        self.assertEqual(len(elig_upi), 0)
+
+        elig_hdfc = filter_eligible_coupons(coupons, "Biryani", "Biryani", False, "HDFC", now=now)
+        self.assertEqual([c.code for c in elig_hdfc], ["HDFC100"])
+
+
+class ApiEndpointTests(TestCase):
+    def setUp(self):
+        from comparator.models import AppListing, AppName, Coupon, Dish, Restaurant
+
+        self.rest = Restaurant.objects.create(name="Test Kitchen", locality="Connaught Place")
+        self.dish = Dish.objects.create(
+            restaurant=self.rest, name="Paneer Tikka", category="Main Course", is_veg=True
+        )
+        AppListing.objects.create(
+            dish=self.dish,
+            app_name=AppName.ZOMATO,
+            item_base_price=Decimal("250.00"),
+            packaging_charge=Decimal("20.00"),
+            delivery_fee=Decimal("40.00"),
+            platform_fee=Decimal("8.00"),
+        )
+        AppListing.objects.create(
+            dish=self.dish,
+            app_name=AppName.MAGICPIN,
+            item_base_price=Decimal("220.00"),
+            packaging_charge=Decimal("15.00"),
+            delivery_fee=Decimal("25.00"),
+            platform_fee=Decimal("3.00"),
+        )
+        Coupon.objects.create(
+            app_name=AppName.ZOMATO,
+            code="Z100",
+            description="Flat 100 off above 249",
+            discount_type="FLAT",
+            discount_value=Decimal("100.00"),
+            min_order_value=Decimal("249.00"),
+        )
+
+    def test_compare_and_cart_and_ingest(self):
+        resp = self.client.get("/api/compare/?q=Paneer&zomato_gold=true")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["count"], 1)
+        apps = data["results"][0]["apps"]
+        self.assertEqual(apps[0]["app_name"], "ZOMATO")
+        self.assertTrue(apps[0]["membership_waiver_applied"])
+
+        cart_resp = self.client.post(
+            "/api/compare-cart/",
+            data={
+                "items": [{"dish_id": self.dish.id, "quantity": 2}],
+                "zomato_gold": False,
+                "custom_coupon": {"app_name": "MAGICPIN", "code": "VIP200", "flat_discount": 200},
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(cart_resp.status_code, 200)
+        cart_data = cart_resp.json()
+        self.assertEqual(cart_data["apps"][0]["app_name"], "MAGICPIN")
+        self.assertEqual(cart_data["apps"][0]["applied_coupon"]["code"], "VIP200")
+
+        ingest_resp = self.client.post(
+            "/api/ingest/promo/",
+            data={
+                "app_name": "SWIGGY",
+                "raw_text": "50% OFF up to ₹100 | Use TRYNEW above ₹159",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(ingest_resp.status_code, 201)
+        self.assertEqual(ingest_resp.json()["routed_to"], "LIVE")
+        self.assertEqual(ingest_resp.json()["detected"]["code"], "TRYNEW")
+
+        low_conf_resp = self.client.post(
+            "/api/ingest/promo/",
+            data={"app_name": "ZOMATO", "raw_text": "Special weekend offer"},
+            content_type="application/json",
+        )
+        self.assertEqual(low_conf_resp.status_code, 202)
+        self.assertEqual(low_conf_resp.json()["routed_to"], "STAGING")
+

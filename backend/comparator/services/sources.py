@@ -1,0 +1,63 @@
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Iterable, Optional
+
+from django.db.models import Q, Prefetch
+from django.utils import timezone
+
+from comparator.models import AppListing, Coupon, Dish
+
+
+class PriceSource(ABC):
+    """Pluggable read-only data adapter so REST endpoints never scrape in-request."""
+
+    @abstractmethod
+    def search_dishes(self, query: str = "", locality: str = "") -> list[Dish]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_dishes_by_ids(self, dish_ids: Iterable[int]) -> list[Dish]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_active_coupons(self, app_names: Optional[Iterable[str]] = None) -> list[Coupon]:
+        raise NotImplementedError
+
+
+class DatabasePriceSource(PriceSource):
+    """Default SQLite/ORM-backed PriceSource with prefetched listings."""
+
+    def search_dishes(self, query: str = "", locality: str = "") -> list[Dish]:
+        qs = Dish.objects.select_related("restaurant").prefetch_related(
+            Prefetch("listings", queryset=AppListing.objects.order_by("app_name"))
+        )
+        if query:
+            q_clean = query.strip()
+            qs = qs.filter(
+                Q(name__icontains=q_clean)
+                | Q(category__icontains=q_clean)
+                | Q(restaurant__name__icontains=q_clean)
+            )
+        if locality and locality.lower() != "all":
+            qs = qs.filter(restaurant__locality__iexact=locality.strip())
+        return list(qs.distinct()[:25])
+
+    def get_dishes_by_ids(self, dish_ids: Iterable[int]) -> list[Dish]:
+        ids = list(dish_ids)
+        if not ids:
+            return []
+        return list(
+            Dish.objects.filter(id__in=ids)
+            .select_related("restaurant")
+            .prefetch_related("listings")
+        )
+
+    def get_active_coupons(self, app_names: Optional[Iterable[str]] = None) -> list[Coupon]:
+        now = timezone.now()
+        qs = Coupon.objects.filter(is_active=True).filter(
+            Q(expires_at__isnull=True) | Q(expires_at__gte=now)
+        )
+        if app_names:
+            qs = qs.filter(app_name__in=list(app_names))
+        return list(qs)

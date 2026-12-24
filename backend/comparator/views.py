@@ -1,0 +1,340 @@
+from __future__ import annotations
+
+from collections import defaultdict
+from decimal import Decimal
+
+from django.utils import timezone
+from pydantic import ValidationError
+from rest_framework import status
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+from comparator.models import AppName, Restaurant
+from comparator.pricing import CustomCouponInput, evaluate_best_checkout
+from comparator.services.ingestion import ingest_promo_text
+from comparator.services.sources import DatabasePriceSource
+
+price_source = DatabasePriceSource()
+
+
+def _parse_bool(val: str | bool | None) -> bool:
+    if isinstance(val, bool):
+        return val
+    if val is None:
+        return False
+    return str(val).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _membership_for_app(app_name: str, zomato_gold: bool, swiggy_one: bool) -> bool:
+    if app_name == AppName.ZOMATO:
+        return zomato_gold
+    if app_name == AppName.SWIGGY:
+        return swiggy_one
+    return False
+
+
+@api_view(["GET"])
+def compare_dishes(request):
+    query = request.query_params.get("q", "").strip()
+    locality = request.query_params.get("locality", "").strip()
+    zomato_gold = _parse_bool(request.query_params.get("zomato_gold"))
+    swiggy_one = _parse_bool(request.query_params.get("swiggy_one"))
+    payment_tag = request.query_params.get("payment", "").strip().upper()
+    if payment_tag in {"ANY", "ALL", "NONE"}:
+        payment_tag = ""
+
+    dishes = price_source.search_dishes(query=query, locality=locality)
+    all_coupons = price_source.get_active_coupons()
+    coupons_by_app = defaultdict(list)
+    for c in all_coupons:
+        coupons_by_app[c.app_name].append(c)
+
+    now = timezone.now()
+    results = []
+
+    for dish in dishes:
+        app_rows = []
+        for listing in dish.listings.all():
+            if not listing.in_stock:
+                continue
+            has_mem = _membership_for_app(listing.app_name, zomato_gold, swiggy_one)
+            bill = evaluate_best_checkout(
+                item_total=listing.item_base_price,
+                packaging=listing.packaging_charge,
+                delivery_fee=listing.delivery_fee,
+                platform_fee=listing.platform_fee,
+                coupons=coupons_by_app.get(listing.app_name, []),
+                has_membership=has_mem,
+                payment_tag=payment_tag,
+                dish_name=dish.name,
+                category=dish.category,
+                restaurant_id=dish.restaurant_id,
+                now=now,
+            )
+            app_rows.append(
+                {
+                    "app_name": listing.app_name,
+                    "app_label": listing.get_app_name_display(),
+                    "deep_link": listing.deep_link,
+                    "is_estimated": listing.is_estimated,
+                    "confidence_score": listing.confidence_score,
+                    "last_synced": listing.last_synced.isoformat(),
+                    **bill,
+                }
+            )
+
+        if not app_rows:
+            continue
+
+        app_rows.sort(key=lambda x: x["final_price"])
+        highest_price = max(r["final_price"] for r in app_rows)
+        lowest_price = app_rows[0]["final_price"]
+
+        for idx, row in enumerate(app_rows):
+            row["is_best_deal"] = idx == 0
+            row["savings_vs_highest"] = round(highest_price - row["final_price"], 2)
+
+        results.append(
+            {
+                "dish_id": dish.id,
+                "dish_name": dish.name,
+                "category": dish.category,
+                "is_veg": dish.is_veg,
+                "restaurant": {
+                    "id": dish.restaurant.id,
+                    "name": dish.restaurant.name,
+                    "locality": dish.restaurant.locality,
+                    "city": dish.restaurant.city,
+                },
+                "best_app": app_rows[0]["app_name"],
+                "best_final_price": lowest_price,
+                "max_savings": round(highest_price - lowest_price, 2),
+                "apps": app_rows,
+            }
+        )
+
+    localities = list(
+        Restaurant.objects.values_list("locality", flat=True)
+        .distinct()
+        .order_by("locality")
+    )
+
+    return Response(
+        {
+            "count": len(results),
+            "localities": localities,
+            "filters": {
+                "q": query,
+                "locality": locality or "All",
+                "zomato_gold": zomato_gold,
+                "swiggy_one": swiggy_one,
+                "payment": payment_tag or "ANY",
+            },
+            "results": results,
+        }
+    )
+
+
+@api_view(["POST"])
+def compare_cart(request):
+    data = request.data or {}
+    items = data.get("items", [])
+    if not isinstance(items, list) or not items:
+        return Response(
+            {"error": "Provide a non-empty 'items' list of {dish_id, quantity}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    qty_by_dish: dict[int, int] = {}
+    for entry in items:
+        try:
+            did = int(entry["dish_id"])
+            qty = int(entry.get("quantity", 1))
+        except (KeyError, TypeError, ValueError):
+            return Response(
+                {"error": "Each cart item must have integer dish_id and quantity."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if qty > 0:
+            qty_by_dish[did] = qty_by_dish.get(did, 0) + qty
+
+    if not qty_by_dish:
+        return Response(
+            {"error": "Cart must contain at least one item with quantity >= 1."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    zomato_gold = _parse_bool(data.get("zomato_gold"))
+    swiggy_one = _parse_bool(data.get("swiggy_one"))
+    payment_tag = str(data.get("payment", "")).strip().upper()
+    if payment_tag in {"ANY", "ALL", "NONE"}:
+        payment_tag = ""
+
+    # Support either custom_coupon (single object) or custom_coupons (list)
+    raw_custom = []
+    if isinstance(data.get("custom_coupon"), dict):
+        raw_custom.append(data["custom_coupon"])
+    if isinstance(data.get("custom_coupons"), list):
+        raw_custom.extend([c for c in data["custom_coupons"] if isinstance(c, dict)])
+
+    custom_by_app: dict[str, list[CustomCouponInput]] = defaultdict(list)
+    for cc in raw_custom:
+        app_n = str(cc.get("app_name", "")).strip().upper()
+        code = str(cc.get("code", "")).strip().upper()
+        flat_disc = cc.get("flat_discount", 0)
+        if app_n in AppName.values and code:
+            try:
+                disc_dec = Decimal(str(flat_disc))
+            except Exception:
+                continue
+            if disc_dec > 0:
+                custom_by_app[app_n].append(
+                    CustomCouponInput(
+                        code=code,
+                        discount_type="FLAT",
+                        discount_value=disc_dec,
+                        description=f"Personal coupon {code}",
+                    )
+                )
+
+    dishes = price_source.get_dishes_by_ids(qty_by_dish.keys())
+    dishes_map = {d.id: d for d in dishes}
+    missing_ids = [did for did in qty_by_dish if did not in dishes_map]
+    if missing_ids:
+        return Response(
+            {"error": f"Unknown dish_id(s): {missing_ids}"},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    all_coupons = price_source.get_active_coupons()
+    coupons_by_app = defaultdict(list)
+    for c in all_coupons:
+        coupons_by_app[c.app_name].append(c)
+
+    now = timezone.now()
+    dish_names = [d.name for d in dishes]
+    categories = [d.category for d in dishes]
+    restaurant_ids = {d.restaurant_id for d in dishes}
+    single_rest_id = next(iter(restaurant_ids)) if len(restaurant_ids) == 1 else None
+
+    available_apps = []
+    unavailable_apps = []
+
+    for app_choice in AppName.choices:
+        app_code, app_label = app_choice
+        item_total = Decimal("0.00")
+        packaging_total = Decimal("0.00")
+        delivery_fee = Decimal("0.00")
+        platform_fee = Decimal("0.00")
+        missing_dishes = []
+        latest_sync = None
+        any_estimated = False
+
+        for did, qty in qty_by_dish.items():
+            dish = dishes_map[did]
+            listing = next(
+                (l for l in dish.listings.all() if l.app_name == app_code and l.in_stock),
+                None,
+            )
+            if listing is None:
+                missing_dishes.append(dish.name)
+                continue
+            item_total += listing.item_base_price * qty
+            packaging_total += listing.packaging_charge * qty
+            delivery_fee = max(delivery_fee, listing.delivery_fee)
+            platform_fee = max(platform_fee, listing.platform_fee)
+            if listing.is_estimated:
+                any_estimated = True
+            if latest_sync is None or listing.last_synced > latest_sync:
+                latest_sync = listing.last_synced
+
+        if missing_dishes:
+            unavailable_apps.append(
+                {
+                    "app_name": app_code,
+                    "app_label": app_label,
+                    "available": False,
+                    "missing_dishes": missing_dishes,
+                }
+            )
+            continue
+
+        has_mem = _membership_for_app(app_code, zomato_gold, swiggy_one)
+        app_coupons = list(coupons_by_app.get(app_code, [])) + custom_by_app.get(app_code, [])
+
+        bill = evaluate_best_checkout(
+            item_total=item_total,
+            packaging=packaging_total,
+            delivery_fee=delivery_fee,
+            platform_fee=platform_fee,
+            coupons=app_coupons,
+            has_membership=has_mem,
+            payment_tag=payment_tag,
+            dish_name=dish_names,
+            category=categories,
+            restaurant_id=single_rest_id,
+            now=now,
+        )
+
+        available_apps.append(
+            {
+                "app_name": app_code,
+                "app_label": app_label,
+                "available": True,
+                "is_estimated": any_estimated,
+                "last_synced": latest_sync.isoformat() if latest_sync else None,
+                **bill,
+            }
+        )
+
+    available_apps.sort(key=lambda x: x["final_price"])
+    if available_apps:
+        highest_price = max(a["final_price"] for a in available_apps)
+        for idx, row in enumerate(available_apps):
+            row["is_best_deal"] = idx == 0
+            row["savings_vs_highest"] = round(highest_price - row["final_price"], 2)
+
+    return Response(
+        {
+            "item_count": sum(qty_by_dish.values()),
+            "items": [
+                {
+                    "dish_id": did,
+                    "dish_name": dishes_map[did].name,
+                    "restaurant_name": dishes_map[did].restaurant.name,
+                    "quantity": qty,
+                }
+                for did, qty in qty_by_dish.items()
+            ],
+            "apps": available_apps,
+            "unavailable_apps": unavailable_apps,
+        }
+    )
+
+
+@api_view(["POST"])
+def ingest_promo(request):
+    data = request.data or {}
+    raw_text = str(data.get("raw_text", "")).strip()
+    app_name = str(data.get("app_name", "")).strip().upper()
+
+    if not raw_text or not app_name:
+        return Response(
+            {"error": "Both 'raw_text' and 'app_name' are required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        result = ingest_promo_text(raw_text=raw_text, app_name=app_name)
+    except ValidationError as exc:
+        return Response(
+            {"error": "Validation failed", "details": exc.errors()},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    http_status = (
+        status.HTTP_201_CREATED
+        if result["routed_to"] == "LIVE"
+        else status.HTTP_202_ACCEPTED
+    )
+    return Response(result, status=http_status)
