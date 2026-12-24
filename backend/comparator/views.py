@@ -110,6 +110,7 @@ def _compare_dishes_impl(request):
                 "dish_name": dish.name,
                 "category": dish.category,
                 "is_veg": dish.is_veg,
+                "image_url": dish.image_url,
                 "restaurant": {
                     "id": dish.restaurant.id,
                     "name": dish.restaurant.name,
@@ -312,6 +313,7 @@ def compare_cart(request):
                     "dish_id": did,
                     "dish_name": dishes_map[did].name,
                     "restaurant_name": dishes_map[did].restaurant.name,
+                    "image_url": dishes_map[did].image_url,
                     "quantity": qty,
                 }
                 for did, qty in qty_by_dish.items()

@@ -1,4 +1,5 @@
-import { Plus, Sparkles, Tag, Clock, AlertCircle, CheckCircle2, ArrowUpRight } from 'lucide-react';
+import { useState } from 'react';
+import { Plus, Sparkles, Tag, Clock, AlertCircle, CheckCircle2, ArrowUpRight, UtensilsCrossed } from 'lucide-react';
 import { cn } from '../utils/cn';
 
 const APP_THEME = {
@@ -35,41 +36,58 @@ function formatRelativeTime(isoString) {
 }
 
 export function DishComparisonCard({ dish, onAddToCart }) {
+  const [imgError, setImgError] = useState(false);
   const winnerApp = dish.apps[0];
 
   return (
     <section className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xs transition hover:shadow-md hover:border-stone-300/80">
       {/* Dish Header */}
       <div className="flex flex-col gap-3 border-b border-stone-100 px-4 py-3.5 sm:px-5 sm:py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Authentic Veg / Non-Veg Mark */}
-            <span
-              title={dish.is_veg ? 'Veg' : 'Non-Veg'}
-              className={cn(
-                'inline-flex h-4 w-4 items-center justify-center rounded-[4px] border-[1.5px]',
-                dish.is_veg ? 'border-emerald-600' : 'border-rose-600'
-              )}
-            >
+        <div className="flex items-center gap-3.5">
+          {dish.image_url && !imgError ? (
+            <img
+              src={dish.image_url}
+              alt={dish.dish_name}
+              loading="lazy"
+              onError={() => setImgError(true)}
+              className="h-16 w-16 sm:h-20 sm:w-20 shrink-0 rounded-xl object-cover border border-stone-200 bg-stone-100 shadow-2xs"
+            />
+          ) : (
+            <div className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-xl border border-stone-200 bg-stone-100 text-stone-400">
+              <UtensilsCrossed className="h-6 w-6" />
+            </div>
+          )}
+
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Authentic Veg / Non-Veg Mark */}
               <span
+                title={dish.is_veg ? 'Veg' : 'Non-Veg'}
                 className={cn(
-                  'h-2 w-2 rounded-full',
-                  dish.is_veg ? 'bg-emerald-600' : 'bg-rose-600'
+                  'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border-[1.5px]',
+                  dish.is_veg ? 'border-emerald-600' : 'border-rose-600'
                 )}
-              />
-            </span>
-            <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-zinc-900">
-              {dish.dish_name}
-            </h2>
-            <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-600">
-              {dish.category}
-            </span>
+              >
+                <span
+                  className={cn(
+                    'h-2 w-2 rounded-full',
+                    dish.is_veg ? 'bg-emerald-600' : 'bg-rose-600'
+                  )}
+                />
+              </span>
+              <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-zinc-900">
+                {dish.dish_name}
+              </h2>
+              <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-600">
+                {dish.category}
+              </span>
+            </div>
+            <p className="mt-0.5 text-sm text-zinc-500">
+              <span className="font-semibold text-zinc-700">{dish.restaurant.name}</span>
+              {' · '}
+              {dish.restaurant.locality}
+            </p>
           </div>
-          <p className="mt-0.5 text-sm text-zinc-500">
-            <span className="font-semibold text-zinc-700">{dish.restaurant.name}</span>
-            {' · '}
-            {dish.restaurant.locality}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">

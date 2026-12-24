@@ -74,6 +74,7 @@ export function App() {
           dish_id: dish.dish_id,
           dish_name: dish.dish_name,
           restaurant_name: dish.restaurant.name,
+          image_url: dish.image_url,
           quantity: 1,
         },
       ];

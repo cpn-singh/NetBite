@@ -130,9 +130,18 @@ export function CartDrawer({
                     key={item.dish_id}
                     className="flex items-center justify-between rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 shadow-2xs"
                   >
-                    <div>
-                      <p className="text-sm font-bold text-zinc-900">{item.dish_name}</p>
-                      <p className="text-xs text-zinc-500">{item.restaurant_name}</p>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {item.image_url && (
+                        <img
+                          src={item.image_url}
+                          alt={item.dish_name}
+                          className="h-10 w-10 shrink-0 rounded-lg object-cover border border-stone-200 bg-stone-100"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-zinc-900">{item.dish_name}</p>
+                        <p className="truncate text-xs text-zinc-500">{item.restaurant_name}</p>
+                      </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <div className="flex items-center rounded-lg border border-stone-200 bg-stone-50">

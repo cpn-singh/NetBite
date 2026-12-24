@@ -31,6 +31,7 @@ class Dish(models.Model):
     name = models.CharField(max_length=200, db_index=True)
     category = models.CharField(max_length=100, db_index=True)
     is_veg = models.BooleanField(default=True)
+    image_url = models.URLField(max_length=500, blank=True, default="")
 
     class Meta:
         ordering = ["name"]

@@ -47,6 +47,27 @@ class Command(BaseCommand):
 
         # (restaurant_name, dish_name, category, is_veg, base_prices_by_app)
         # base_prices_by_app: {app: (item_base, packaging, delivery, platform_fee, is_estimated, mins_ago)}
+        dish_images = {
+            "McSpicy Chicken Burger": "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=400&q=80",
+            "McAloo Tikki Burger Meal": "https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=400&q=80",
+            "Peri Peri Fries (Large)": "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=400&q=80",
+            "Farmhouse Pizza (Medium)": "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=400&q=80",
+            "Peppy Paneer Pizza (Medium)": "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=400&q=80",
+            "Garlic Breadsticks & Dip": "https://images.unsplash.com/photo-1619535860434-ba1d8fa12536?auto=format&fit=crop&w=400&q=80",
+            "Java Chip Frappuccino (Grande)": "https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=400&q=80",
+            "Caffe Latte (Grande)": "https://images.unsplash.com/photo-1541167760496-1628856ab772?auto=format&fit=crop&w=400&q=80",
+            "New York Cheesecake": "https://images.unsplash.com/photo-1524351199678-941a58a3df50?auto=format&fit=crop&w=400&q=80",
+            "Zinger Pro Burger": "https://images.unsplash.com/photo-1606755962773-d324e0a13086?auto=format&fit=crop&w=400&q=80",
+            "Hot & Crispy Chicken (4 Pcs)": "https://images.unsplash.com/photo-1626645738196-c2a7c87a8f58?auto=format&fit=crop&w=400&q=80",
+            "Veg Zinger Box Meal": "https://images.unsplash.com/photo-1594212699903-ec8a3eca50f5?auto=format&fit=crop&w=400&q=80",
+            "Paneer Tikka Sub (6 Inch)": "https://images.unsplash.com/photo-1509722747041-616f39b57569?auto=format&fit=crop&w=400&q=80",
+            "Roasted Chicken Strips Sub (6 Inch)": "https://images.unsplash.com/photo-1554433607-66b5efe9d304?auto=format&fit=crop&w=400&q=80",
+            "Double Dark Chocolate Cookie (2 Pcs)": "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?auto=format&fit=crop&w=400&q=80",
+            "Crispy Veg Double Patty Burger": "https://images.unsplash.com/photo-1586190848861-99aa4a171e90?auto=format&fit=crop&w=400&q=80",
+            "Chicken Whopper": "https://images.unsplash.com/photo-1553979459-d2229ba7433b?auto=format&fit=crop&w=400&q=80",
+            "Chocolate Thick Shake": "https://images.unsplash.com/photo-1572490122747-3968b75cc699?auto=format&fit=crop&w=400&q=80",
+        }
+
         dishes_spec = [
             (
                 "McDonald's",
@@ -263,6 +284,7 @@ class Command(BaseCommand):
                 name=d_name,
                 category=cat,
                 is_veg=is_veg,
+                image_url=dish_images.get(d_name, ""),
             )
             dish_count += 1
             for app_name, (base, pkg, deliv, plat, est, mins) in apps.items():
