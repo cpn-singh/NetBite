@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchComparisons } from './api/client';
+import { Loader2, MapPin } from 'lucide-react';
+import { fetchComparisons, fetchLocations } from './api/client';
 import { TopBar } from './components/TopBar';
 import { DishComparisonCard } from './components/DishComparisonCard';
 import { CartDrawer } from './components/CartDrawer';
 
 export function App() {
   const [query, setQuery] = useState('');
-  const [selectedZone, setSelectedZone] = useState('all');
+  const [selectedZone, setSelectedZone] = useState(
+    () => localStorage.getItem('netbite_zone') || ''
+  );
   const [zones, setZones] = useState([]);
   const [activeZone, setActiveZone] = useState(null);
   const [coords, setCoords] = useState(null);
@@ -25,6 +28,22 @@ export function App() {
   const [cartOpen, setCartOpen] = useState(false);
 
   useEffect(() => {
+    fetchLocations()
+      .then((data) => {
+        const list = data.locations || [];
+        setZones(list);
+        setSelectedZone((prev) => {
+          if (prev && list.some((z) => z.slug === prev)) return prev;
+          const first = list[0]?.slug || '';
+          if (first) localStorage.setItem('netbite_zone', first);
+          return first;
+        });
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!selectedZone && !coords) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
@@ -32,12 +51,13 @@ export function App() {
       fetchComparisons({ q: query, zone: selectedZone, coords, zomatoGold, swiggyOne, payment })
         .then((data) => {
           setResults(data.results || []);
-          if (Array.isArray(data.zones)) {
+          if (Array.isArray(data.zones) && data.zones.length > 0) {
             setZones(data.zones);
           }
           setActiveZone(data.active_zone || null);
           if (coords && data.active_zone?.slug) {
             setSelectedZone(data.active_zone.slug);
+            localStorage.setItem('netbite_zone', data.active_zone.slug);
             setCoords(null);
           }
         })
@@ -58,6 +78,7 @@ export function App() {
   const handleZoneChange = (nextZone) => {
     setCoords(null);
     setSelectedZone(nextZone);
+    localStorage.setItem('netbite_zone', nextZone);
   };
 
   const handleDetectGps = () => {
@@ -71,7 +92,7 @@ export function App() {
       (pos) => {
         setCoords({
           lat: Number(pos.coords.latitude.toFixed(6)),
-          lon: Number(pos.coords.longitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
         });
         setGpsLoading(false);
       },
@@ -158,21 +179,30 @@ export function App() {
       <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
         {/* Summary Strip */}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-zinc-600">
-            Showing <span className="font-bold text-zinc-900">{filteredResults.length}</span>{' '}
-            {filteredResults.length === 1 ? 'item' : 'items'}
-            {activeZone ? (
-              <>
-                {' '}in <span className="font-bold text-emerald-700">{activeZone.name} ({activeZone.pincode})</span>
-              </>
-            ) : (
-              ' with real checkout totals'
+          <div className="flex flex-wrap items-center gap-2.5">
+            {activeZone && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+                <MapPin className="h-3.5 w-3.5 text-emerald-600" />
+                Prices matched for: {activeZone.name} ({activeZone.pincode})
+                {activeZone.oldest_last_synced && (
+                  <span className="font-medium text-emerald-700/80">
+                    · Oldest sync {new Date(activeZone.oldest_last_synced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                )}
+              </span>
             )}
-            <span className="hidden sm:inline text-zinc-400">
-              {' '}
-              (Base + Packaging + Delivery + Platform Fee + GST − Best Coupon)
+            <p className="text-sm text-zinc-600">
+              Showing <span className="font-bold text-zinc-900">{filteredResults.length}</span>{' '}
+              {filteredResults.length === 1 ? 'item' : 'items'}
+            </p>
+          </div>
+
+          {loading && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+              Updating zone prices...
             </span>
-          </p>
+          )}
         </div>
 
         {error && (
@@ -217,6 +247,7 @@ export function App() {
         onUpdateQty={handleUpdateQty}
         onRemoveItem={(id) => setCartItems((prev) => prev.filter((i) => i.dish_id !== id))}
         onClearCart={() => setCartItems([])}
+        selectedZone={selectedZone}
         zomatoGold={zomatoGold}
         swiggyOne={swiggyOne}
         payment={payment}

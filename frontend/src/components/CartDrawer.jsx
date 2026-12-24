@@ -15,6 +15,7 @@ export function CartDrawer({
   onUpdateQty,
   onRemoveItem,
   onClearCart,
+  selectedZone,
   zomatoGold,
   swiggyOne,
   payment,
@@ -47,6 +48,7 @@ export function CartDrawer({
 
     compareCart({
       items: cartItems,
+      zone: selectedZone,
       zomatoGold,
       swiggyOne,
       payment,
@@ -65,7 +67,7 @@ export function CartDrawer({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, cartItems, zomatoGold, swiggyOne, payment, appliedCustom]);
+  }, [isOpen, cartItems, selectedZone, zomatoGold, swiggyOne, payment, appliedCustom]);
 
   if (!isOpen) return null;
 

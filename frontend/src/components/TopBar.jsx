@@ -92,7 +92,7 @@ export function TopBar({
                   onChange={(e) => onZoneChange(e.target.value)}
                   className="w-full appearance-none rounded-xl border border-stone-200 bg-stone-50/80 py-2.5 pl-9 pr-7 text-sm font-medium text-zinc-800 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/15 transition cursor-pointer"
                 >
-                  <option value="all">All Zones (Delhi NCR)</option>
+                  {zones.length === 0 && <option value="">Loading zones...</option>}
                   {zones.map((z) => (
                     <option key={z.slug} value={z.slug}>
                       {z.name} ({z.pincode})
@@ -104,11 +104,11 @@ export function TopBar({
                 type="button"
                 onClick={onDetectGps}
                 disabled={gpsLoading}
-                title="Auto-detect nearest delivery zone via GPS"
+                title="Use My GPS to match nearest delivery zone"
                 className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-2.5 text-xs font-semibold text-zinc-700 hover:border-emerald-600 hover:text-emerald-700 disabled:opacity-50 transition cursor-pointer"
               >
                 <LocateFixed className={cn('h-4 w-4 text-emerald-600', gpsLoading && 'animate-spin')} />
-                <span className="hidden sm:inline">GPS</span>
+                <span className="hidden sm:inline">Use My GPS</span>
               </button>
             </div>
           </div>

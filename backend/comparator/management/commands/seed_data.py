@@ -30,11 +30,8 @@ class Command(BaseCommand):
         LocationZone.objects.all().delete()
 
         zones_spec = [
-            ("delhi-cp", "Connaught Place", "Delhi", "110001", "28.631500", "77.216700", "ncr"),
-            ("noida-sec-18", "Noida Sector 18", "Noida", "201301", "28.570800", "77.326100", "noida"),
-            ("delhi-rajouri-garden", "Rajouri Garden", "Delhi", "110027", "28.641600", "77.121900", "ncr"),
-            ("delhi-hauz-khas", "Hauz Khas", "Delhi", "110016", "28.553500", "77.194200", "ncr"),
             ("noida-sec-62", "Noida Sector 62", "Noida", "201309", "28.627900", "77.364900", "noida"),
+            ("delhi-cp", "Connaught Place", "Delhi", "110001", "28.631500", "77.216700", "ncr"),
             ("delhi-saket", "Saket", "Delhi", "110017", "28.524500", "77.206600", "ncr"),
         ]
         zones = {}
@@ -51,10 +48,10 @@ class Command(BaseCommand):
 
         restaurants_data = [
             ("McDonald's", "Connaught Place", "Delhi NCR", 28.6315, 77.2167, "delhi-cp"),
-            ("Domino's Pizza", "Sector 18 Noida", "Delhi NCR", 28.5708, 77.3261, "noida-sec-18"),
-            ("Starbucks", "Hauz Khas", "Delhi NCR", 28.5535, 77.1942, "delhi-hauz-khas"),
-            ("KFC", "Rajouri Garden", "Delhi NCR", 28.6416, 77.1219, "delhi-rajouri-garden"),
-            ("Subway", "Sector 62 Noida", "Delhi NCR", 28.6279, 77.3649, "noida-sec-62"),
+            ("Domino's Pizza", "Sector 62 Noida", "Noida", 28.6279, 77.3649, "noida-sec-62"),
+            ("Starbucks", "Connaught Place", "Delhi NCR", 28.6315, 77.2167, "delhi-cp"),
+            ("KFC", "Saket", "Delhi NCR", 28.5245, 77.2066, "delhi-saket"),
+            ("Subway", "Sector 62 Noida", "Noida", 28.6279, 77.3649, "noida-sec-62"),
             ("Burger King", "Saket", "Delhi NCR", 28.5245, 77.2066, "delhi-saket"),
         ]
 
@@ -300,6 +297,28 @@ class Command(BaseCommand):
             ),
         ]
 
+        # Zone-specific fee/price deltas so switching locations visibly changes the winner
+        zone_deltas = {
+            "noida-sec-62": {
+                AppName.ZOMATO: (Decimal("-10.00"), Decimal("-3.00"), Decimal("-7.00"), Decimal("-1.00")),
+                AppName.SWIGGY: (Decimal("6.00"), Decimal("3.00"), Decimal("5.00"), Decimal("1.00")),
+                AppName.MAGICPIN: (Decimal("6.00"), Decimal("2.00"), Decimal("4.00"), Decimal("0.00")),
+                AppName.EATSURE: (Decimal("-5.00"), Decimal("0.00"), Decimal("-4.00"), Decimal("0.00")),
+            },
+            "delhi-cp": {
+                AppName.ZOMATO: (Decimal("15.00"), Decimal("5.00"), Decimal("8.00"), Decimal("2.00")),
+                AppName.SWIGGY: (Decimal("-5.00"), Decimal("0.00"), Decimal("-5.00"), Decimal("0.00")),
+                AppName.MAGICPIN: (Decimal("12.00"), Decimal("4.00"), Decimal("6.00"), Decimal("1.00")),
+                AppName.EATSURE: (Decimal("10.00"), Decimal("5.00"), Decimal("6.00"), Decimal("0.00")),
+            },
+            "delhi-saket": {
+                AppName.ZOMATO: (Decimal("5.00"), Decimal("2.00"), Decimal("4.00"), Decimal("1.00")),
+                AppName.SWIGGY: (Decimal("8.00"), Decimal("2.00"), Decimal("4.00"), Decimal("1.00")),
+                AppName.MAGICPIN: (Decimal("-12.00"), Decimal("-2.00"), Decimal("-5.00"), Decimal("0.00")),
+                AppName.EATSURE: (Decimal("0.00"), Decimal("0.00"), Decimal("0.00"), Decimal("0.00")),
+            },
+        }
+
         dish_count = 0
         listing_count = 0
         for r_name, d_name, cat, is_veg, apps in dishes_spec:
@@ -311,54 +330,61 @@ class Command(BaseCommand):
                 image_url=dish_images.get(d_name, ""),
             )
             dish_count += 1
-            for app_name, (base, pkg, deliv, plat, est, mins) in apps.items():
-                query_str = quote_plus(f"{r_name} {d_name}")
-                loc_lower = restaurants[r_name].locality.lower()
-                is_noida = "noida" in loc_lower
+            query_str = quote_plus(f"{r_name} {d_name}")
 
-                outlet_url = ""
-                portal_url = ""
-                is_verified = False
+            for z_slug, zone_obj in zones.items():
+                is_noida = zone_obj.zomato_city_slug == "noida"
+                for app_name, (base, pkg, deliv, plat, est, mins) in apps.items():
+                    d_base, d_pkg, d_deliv, d_plat = zone_deltas[z_slug][app_name]
+                    final_base = max(Decimal("49.00"), Decimal(base) + d_base)
+                    final_pkg = max(Decimal("0.00"), Decimal(pkg) + d_pkg)
+                    final_deliv = max(Decimal("0.00"), Decimal(deliv) + d_deliv)
+                    final_plat = max(Decimal("0.00"), Decimal(plat) + d_plat)
 
-                if app_name == AppName.ZOMATO:
-                    city_slug = "noida" if is_noida else "ncr"
-                    portal_url = f"https://www.zomato.com/{city_slug}/order-food-online"
-                    real_url = portal_url
-                    if r_name == "McDonald's" and d_name == "McSpicy Chicken Burger":
-                        outlet_url = "https://www.zomato.com/ncr/mcdonalds-connaught-place-new-delhi/order"
+                    outlet_url = ""
+                    portal_url = ""
+                    is_verified = False
+
+                    if app_name == AppName.ZOMATO:
+                        portal_url = f"https://www.zomato.com/{zone_obj.zomato_city_slug}/order-food-online"
+                        real_url = portal_url
+                        if z_slug == "delhi-cp" and r_name == "McDonald's" and d_name == "McSpicy Chicken Burger":
+                            outlet_url = "https://www.zomato.com/ncr/mcdonalds-connaught-place-new-delhi/order"
+                            is_verified = True
+                        elif r_name == "Starbucks" and d_name == "Caffe Latte (Grande)":
+                            # Intentionally unverified slug to test guard
+                            outlet_url = "https://www.zomato.com/ncr/starbucks-unverified-slug/order"
+                            is_verified = False
+                    elif app_name == AppName.SWIGGY:
+                        real_url = f"https://www.swiggy.com/search?query={query_str}"
                         is_verified = True
-                    elif r_name == "Starbucks" and d_name == "Caffe Latte (Grande)":
-                        # Intentionally unverified slug to test guard
-                        outlet_url = "https://www.zomato.com/ncr/starbucks-unverified-slug/order"
-                        is_verified = False
-                elif app_name == AppName.SWIGGY:
-                    real_url = f"https://www.swiggy.com/search?query={query_str}"
-                    is_verified = True
-                elif app_name == AppName.MAGICPIN:
-                    city_slug = "Noida" if is_noida else "New-Delhi"
-                    portal_url = f"https://magicpin.in/{city_slug}/food-delivery/"
-                    real_url = portal_url
-                else:
-                    portal_url = "https://www.eatsure.com/"
-                    real_url = portal_url
+                    elif app_name == AppName.MAGICPIN:
+                        city_slug = "Noida" if is_noida else "New-Delhi"
+                        portal_url = f"https://magicpin.in/{city_slug}/food-delivery/"
+                        real_url = portal_url
+                    else:
+                        portal_url = "https://www.eatsure.com/"
+                        real_url = portal_url
 
-                AppListing.objects.create(
-                    dish=dish,
-                    app_name=app_name,
-                    deep_link=real_url,
-                    outlet_order_url=outlet_url,
-                    city_portal_url=portal_url,
-                    is_url_verified=is_verified,
-                    item_base_price=Decimal(base),
-                    packaging_charge=Decimal(pkg),
-                    delivery_fee=Decimal(deliv),
-                    platform_fee=Decimal(plat),
-                    in_stock=True,
-                    confidence_score=0.72 if est else 0.98,
-                    is_estimated=est,
-                    last_synced=now - timedelta(minutes=mins),
-                )
-                listing_count += 1
+                    AppListing.objects.create(
+                        dish=dish,
+                        zone=zone_obj,
+                        app_name=app_name,
+                        deep_link=real_url,
+                        outlet_order_url=outlet_url,
+                        city_portal_url=portal_url,
+                        is_url_verified=is_verified,
+                        item_base_price=final_base,
+                        packaging_charge=final_pkg,
+                        base_delivery_fee=final_deliv,
+                        delivery_fee=final_deliv,
+                        platform_fee=final_plat,
+                        in_stock=True,
+                        confidence_score=0.72 if est else 0.98,
+                        is_estimated=est,
+                        last_synced=now - timedelta(minutes=mins),
+                    )
+                    listing_count += 1
 
         coupons_spec = [
             # Zomato
@@ -500,6 +526,38 @@ class Command(BaseCommand):
                 discount_type=DiscountType.FREE_DELIVERY,
                 discount_value=Decimal("0"),
                 min_order_value=Decimal("149"),
+            ),
+            # Zone-specific coupons
+            dict(
+                app_name=AppName.ZOMATO,
+                zone=zones["noida-sec-62"],
+                code="NOIDA85",
+                description="Flat ₹85 OFF in Noida Sector 62 above ₹199",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("85"),
+                min_order_value=Decimal("199"),
+            ),
+            dict(
+                app_name=AppName.SWIGGY,
+                zone=zones["delhi-cp"],
+                code="CPFLAT110",
+                description="Flat ₹110 OFF in Connaught Place above ₹199",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.FLAT,
+                discount_value=Decimal("110"),
+                min_order_value=Decimal("199"),
+            ),
+            dict(
+                app_name=AppName.MAGICPIN,
+                zone=zones["delhi-saket"],
+                code="SAKET50",
+                description="50% OFF up to ₹125 in Saket above ₹179",
+                scope=CouponScope.PLATFORM,
+                discount_type=DiscountType.PERCENT,
+                discount_value=Decimal("50"),
+                max_discount_cap=Decimal("125"),
+                min_order_value=Decimal("179"),
             ),
         ]
 

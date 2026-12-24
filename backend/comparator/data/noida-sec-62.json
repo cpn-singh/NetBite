@@ -1,0 +1,56 @@
+{
+  "zone_slug": "noida-sec-62",
+  "listings": [
+    {
+      "dish_name": "McSpicy Chicken Burger",
+      "app_name": "ZOMATO",
+      "item_base_price": "205.00",
+      "packaging_charge": "15.00",
+      "base_delivery_fee": "32.00",
+      "delivery_fee": "32.00",
+      "platform_fee": "7.00",
+      "is_estimated": false
+    },
+    {
+      "dish_name": "McSpicy Chicken Burger",
+      "app_name": "SWIGGY",
+      "item_base_price": "215.00",
+      "packaging_charge": "18.00",
+      "base_delivery_fee": "38.00",
+      "delivery_fee": "38.00",
+      "platform_fee": "8.00",
+      "is_estimated": false
+    },
+    {
+      "dish_name": "McSpicy Chicken Burger",
+      "app_name": "MAGICPIN",
+      "item_base_price": "195.00",
+      "packaging_charge": "12.00",
+      "base_delivery_fee": "26.00",
+      "delivery_fee": "26.00",
+      "platform_fee": "3.00",
+      "is_estimated": false
+    },
+    {
+      "dish_name": "McSpicy Chicken Burger",
+      "app_name": "EATSURE",
+      "item_base_price": "199.00",
+      "packaging_charge": "0.00",
+      "base_delivery_fee": "25.00",
+      "delivery_fee": "25.00",
+      "platform_fee": "0.00",
+      "is_estimated": false
+    }
+  ],
+  "coupons": [
+    {
+      "app_name": "ZOMATO",
+      "code": "NOIDA85",
+      "description": "Flat ₹85 OFF in Noida Sector 62 above ₹199",
+      "scope": "PLATFORM",
+      "discount_type": "FLAT",
+      "discount_value": "85.00",
+      "min_order_value": "199.00"
+    }
+  ]
+}

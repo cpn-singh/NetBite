@@ -1,12 +1,20 @@
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 
+export async function fetchLocations() {
+  const res = await fetch(`${API_BASE}/locations/`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch locations (${res.status})`);
+  }
+  return res.json();
+}
+
 export async function fetchComparisons({ q, zone, coords, zomatoGold, swiggyOne, payment }) {
   const params = new URLSearchParams();
   if (q) params.set('q', q);
-  if (coords && coords.lat != null && coords.lon != null) {
+  if (coords && coords.lat != null && coords.lng != null) {
     params.set('lat', String(coords.lat));
-    params.set('lon', String(coords.lon));
-  } else if (zone && zone !== 'all') {
+    params.set('lng', String(coords.lng));
+  } else if (zone) {
     params.set('zone', zone);
   }
   params.set('zomato_gold', String(Boolean(zomatoGold)));
@@ -20,9 +28,10 @@ export async function fetchComparisons({ q, zone, coords, zomatoGold, swiggyOne,
   return res.json();
 }
 
-export async function compareCart({ items, zomatoGold, swiggyOne, payment, customCoupon }) {
+export async function compareCart({ items, zone, zomatoGold, swiggyOne, payment, customCoupon }) {
   const body = {
     items: items.map((i) => ({ dish_id: i.dish_id, quantity: i.quantity })),
+    zone: zone || '',
     zomato_gold: Boolean(zomatoGold),
     swiggy_one: Boolean(swiggyOne),
     payment: payment || 'ANY',

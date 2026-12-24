@@ -68,6 +68,13 @@ class AppListing(models.Model):
     dish = models.ForeignKey(
         Dish, on_delete=models.CASCADE, related_name="listings"
     )
+    zone = models.ForeignKey(
+        LocationZone,
+        related_name="listings",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+    )
     app_name = models.CharField(max_length=20, choices=AppName.choices, db_index=True)
     deep_link = models.URLField(max_length=500, blank=True, default="")
     outlet_order_url = models.URLField(max_length=500, blank=True, default="")
@@ -76,6 +83,9 @@ class AppListing(models.Model):
     item_base_price = models.DecimalField(max_digits=10, decimal_places=2)
     packaging_charge = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal("0.00")
+    )
+    base_delivery_fee = models.DecimalField(
+        max_digits=6, decimal_places=2, default=Decimal("0.00")
     )
     delivery_fee = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal("0.00")
@@ -91,7 +101,8 @@ class AppListing(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["dish", "app_name"], name="unique_dish_app_listing"
+                fields=["dish", "app_name", "zone"],
+                name="unique_dish_app_zone_listing",
             )
         ]
         ordering = ["app_name", "item_base_price"]
@@ -115,6 +126,13 @@ class DiscountType(models.TextChoices):
 
 class Coupon(models.Model):
     app_name = models.CharField(max_length=20, choices=AppName.choices, db_index=True)
+    zone = models.ForeignKey(
+        LocationZone,
+        related_name="coupons",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+    )
     restaurant = models.ForeignKey(
         Restaurant,
         on_delete=models.CASCADE,

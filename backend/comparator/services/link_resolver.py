@@ -25,6 +25,7 @@ def resolve_listing_url(
     listing: AppListing,
     restaurant: Restaurant,
     dish: Dish,
+    zone=None,
 ) -> dict:
     """
     3-tier URL resolver:
@@ -34,11 +35,16 @@ def resolve_listing_url(
     """
     copy_query = f"{restaurant.name} {dish.name}".strip()
     app_name = listing.app_name
-    loc_city = f"{restaurant.locality} {restaurant.city}".lower()
+    active_zone = zone or getattr(listing, "zone", None) or getattr(restaurant, "zone", None)
+    loc_city = (
+        f"{active_zone.name} {active_zone.city}"
+        if active_zone
+        else f"{restaurant.locality} {restaurant.city}"
+    ).lower()
     is_noida = "noida" in loc_city
     zomato_slug = (
-        restaurant.zone.zomato_city_slug
-        if getattr(restaurant, "zone", None) and restaurant.zone.zomato_city_slug
+        active_zone.zomato_city_slug
+        if active_zone and active_zone.zomato_city_slug
         else ("noida" if is_noida else "ncr")
     )
 
