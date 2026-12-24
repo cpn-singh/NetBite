@@ -34,10 +34,16 @@ class DatabasePriceSource(PriceSource):
     def _ensure_db_ready(cls) -> None:
         if cls._db_ready:
             return
-        from comparator.models import Restaurant
+        from comparator.models import Dish, Restaurant
 
         try:
-            if Restaurant.objects.exists():
+            # Verify latest schema column (image_url) exists and seeded items have images
+            Dish.objects.values_list("image_url", flat=True).first()
+            has_data = Restaurant.objects.exists()
+            missing_seed_images = Dish.objects.filter(
+                name="McSpicy Chicken Burger", image_url=""
+            ).exists()
+            if has_data and not missing_seed_images:
                 cls._db_ready = True
                 return
         except Exception:
@@ -46,7 +52,9 @@ class DatabasePriceSource(PriceSource):
         from django.core.management import call_command
 
         call_command("migrate", interactive=False, verbosity=0)
-        if not Restaurant.objects.exists():
+        if not Restaurant.objects.exists() or Dish.objects.filter(
+            name="McSpicy Chicken Burger", image_url=""
+        ).exists():
             call_command("seed_data", verbosity=0)
         cls._db_ready = True
 
