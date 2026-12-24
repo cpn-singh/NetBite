@@ -6,8 +6,11 @@ import { CartDrawer } from './components/CartDrawer';
 
 export function App() {
   const [query, setQuery] = useState('');
-  const [locality, setLocality] = useState('All');
-  const [localities, setLocalities] = useState([]);
+  const [selectedZone, setSelectedZone] = useState('all');
+  const [zones, setZones] = useState([]);
+  const [activeZone, setActiveZone] = useState(null);
+  const [coords, setCoords] = useState(null);
+  const [gpsLoading, setGpsLoading] = useState(false);
   const [zomatoGold, setZomatoGold] = useState(false);
   const [swiggyOne, setSwiggyOne] = useState(false);
   const [vegOnly, setVegOnly] = useState(false);
@@ -26,11 +29,16 @@ export function App() {
     const timer = setTimeout(() => {
       setLoading(true);
       setError('');
-      fetchComparisons({ q: query, locality, zomatoGold, swiggyOne, payment })
+      fetchComparisons({ q: query, zone: selectedZone, coords, zomatoGold, swiggyOne, payment })
         .then((data) => {
           setResults(data.results || []);
-          if (Array.isArray(data.localities)) {
-            setLocalities(data.localities);
+          if (Array.isArray(data.zones)) {
+            setZones(data.zones);
+          }
+          setActiveZone(data.active_zone || null);
+          if (coords && data.active_zone?.slug) {
+            setSelectedZone(data.active_zone.slug);
+            setCoords(null);
           }
         })
         .catch((err) => {
@@ -45,7 +53,35 @@ export function App() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, locality, zomatoGold, swiggyOne, payment]);
+  }, [query, selectedZone, coords, zomatoGold, swiggyOne, payment]);
+
+  const handleZoneChange = (nextZone) => {
+    setCoords(null);
+    setSelectedZone(nextZone);
+  };
+
+  const handleDetectGps = () => {
+    if (!navigator.geolocation) {
+      setError('Geolocation is not supported by your browser.');
+      return;
+    }
+    setGpsLoading(true);
+    setError('');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lon: Number(pos.coords.longitude.toFixed(6)),
+        });
+        setGpsLoading(false);
+      },
+      () => {
+        setError('Unable to access GPS location. Please select a zone manually.');
+        setGpsLoading(false);
+      },
+      { timeout: 8000 }
+    );
+  };
 
   const categories = useMemo(() => {
     const set = new Set(results.map((r) => r.category).filter(Boolean));
@@ -99,9 +135,11 @@ export function App() {
       <TopBar
         query={query}
         onQueryChange={setQuery}
-        locality={locality}
-        localities={localities}
-        onLocalityChange={setLocality}
+        selectedZone={selectedZone}
+        zones={zones}
+        onZoneChange={handleZoneChange}
+        onDetectGps={handleDetectGps}
+        gpsLoading={gpsLoading}
         zomatoGold={zomatoGold}
         onToggleZomatoGold={() => setZomatoGold((v) => !v)}
         swiggyOne={swiggyOne}
@@ -122,7 +160,14 @@ export function App() {
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-zinc-600">
             Showing <span className="font-bold text-zinc-900">{filteredResults.length}</span>{' '}
-            {filteredResults.length === 1 ? 'item' : 'items'} with real checkout totals
+            {filteredResults.length === 1 ? 'item' : 'items'}
+            {activeZone ? (
+              <>
+                {' '}in <span className="font-bold text-emerald-700">{activeZone.name} ({activeZone.pincode})</span>
+              </>
+            ) : (
+              ' with real checkout totals'
+            )}
             <span className="hidden sm:inline text-zinc-400">
               {' '}
               (Base + Packaging + Delivery + Platform Fee + GST − Best Coupon)

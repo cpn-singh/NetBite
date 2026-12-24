@@ -1,12 +1,14 @@
-import { Search, ShoppingBag, MapPin, CreditCard, Crown, X, Leaf } from 'lucide-react';
+import { Search, ShoppingBag, MapPin, CreditCard, Crown, X, Leaf, LocateFixed } from 'lucide-react';
 import { cn } from '../utils/cn';
 
 export function TopBar({
   query,
   onQueryChange,
-  locality,
-  localities,
-  onLocalityChange,
+  selectedZone,
+  zones,
+  onZoneChange,
+  onDetectGps,
+  gpsLoading,
   zomatoGold,
   onToggleZomatoGold,
   swiggyOne,
@@ -81,20 +83,33 @@ export function TopBar({
               )}
             </div>
 
-            <div className="relative sm:w-52">
-              <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-              <select
-                value={locality}
-                onChange={(e) => onLocalityChange(e.target.value)}
-                className="w-full appearance-none rounded-xl border border-stone-200 bg-stone-50/80 py-2.5 pl-9 pr-8 text-sm font-medium text-zinc-800 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/15 transition cursor-pointer"
+            <div className="flex items-center gap-1.5 sm:w-64">
+              <div className="relative flex-1">
+                <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <select
+                  aria-label="Delivery Zone"
+                  value={selectedZone}
+                  onChange={(e) => onZoneChange(e.target.value)}
+                  className="w-full appearance-none rounded-xl border border-stone-200 bg-stone-50/80 py-2.5 pl-9 pr-7 text-sm font-medium text-zinc-800 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/15 transition cursor-pointer"
+                >
+                  <option value="all">All Zones (Delhi NCR)</option>
+                  {zones.map((z) => (
+                    <option key={z.slug} value={z.slug}>
+                      {z.name} ({z.pincode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={onDetectGps}
+                disabled={gpsLoading}
+                title="Auto-detect nearest delivery zone via GPS"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-2.5 text-xs font-semibold text-zinc-700 hover:border-emerald-600 hover:text-emerald-700 disabled:opacity-50 transition cursor-pointer"
               >
-                <option value="All">All Localities</option>
-                {localities.map((loc) => (
-                  <option key={loc} value={loc}>
-                    {loc}
-                  </option>
-                ))}
-              </select>
+                <LocateFixed className={cn('h-4 w-4 text-emerald-600', gpsLoading && 'animate-spin')} />
+                <span className="hidden sm:inline">GPS</span>
+              </button>
             </div>
           </div>
 

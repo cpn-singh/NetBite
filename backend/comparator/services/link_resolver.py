@@ -36,6 +36,11 @@ def resolve_listing_url(
     app_name = listing.app_name
     loc_city = f"{restaurant.locality} {restaurant.city}".lower()
     is_noida = "noida" in loc_city
+    zomato_slug = (
+        restaurant.zone.zomato_city_slug
+        if getattr(restaurant, "zone", None) and restaurant.zone.zomato_city_slug
+        else ("noida" if is_noida else "ncr")
+    )
 
     if app_name == AppName.SWIGGY:
         url = f"https://www.swiggy.com/search?query={quote_plus(copy_query)}"
@@ -58,9 +63,7 @@ def resolve_listing_url(
                 "copy_query": copy_query,
             }
         portal = (listing.city_portal_url or "").strip() or (
-            "https://www.zomato.com/noida/order-food-online"
-            if is_noida
-            else "https://www.zomato.com/ncr/order-food-online"
+            f"https://www.zomato.com/{zomato_slug}/order-food-online"
         )
         return {
             "url": portal,

@@ -1,9 +1,14 @@
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 
-export async function fetchComparisons({ q, locality, zomatoGold, swiggyOne, payment }) {
+export async function fetchComparisons({ q, zone, coords, zomatoGold, swiggyOne, payment }) {
   const params = new URLSearchParams();
   if (q) params.set('q', q);
-  if (locality && locality !== 'All') params.set('locality', locality);
+  if (coords && coords.lat != null && coords.lon != null) {
+    params.set('lat', String(coords.lat));
+    params.set('lon', String(coords.lon));
+  } else if (zone && zone !== 'all') {
+    params.set('zone', zone);
+  }
   params.set('zomato_gold', String(Boolean(zomatoGold)));
   params.set('swiggy_one', String(Boolean(swiggyOne)));
   if (payment && payment !== 'ANY') params.set('payment', payment);

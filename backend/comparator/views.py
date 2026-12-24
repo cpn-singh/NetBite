@@ -9,7 +9,7 @@ from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from comparator.models import AppName, Dish, Restaurant
+from comparator.models import AppName, Dish, LocationZone, Restaurant
 from comparator.pricing import CustomCouponInput, evaluate_best_checkout
 from comparator.services.ai_agent import (
     ai_extract_and_ingest_coupon,
@@ -17,6 +17,7 @@ from comparator.services.ai_agent import (
 )
 from comparator.services.auto_sync import run_auto_discovery_sync
 from comparator.services.link_resolver import resolve_listing_url
+from comparator.services.location import find_nearest_zone
 from comparator.services.ingestion import ingest_promo_text
 from comparator.services.sources import DatabasePriceSource
 
@@ -53,13 +54,29 @@ def compare_dishes(request):
 def _compare_dishes_impl(request):
     query = request.query_params.get("q", "").strip()
     locality = request.query_params.get("locality", "").strip()
+    zone_slug = request.query_params.get("zone", "").strip()
+    lat_raw = request.query_params.get("lat")
+    lon_raw = request.query_params.get("lon")
     zomato_gold = _parse_bool(request.query_params.get("zomato_gold"))
     swiggy_one = _parse_bool(request.query_params.get("swiggy_one"))
     payment_tag = request.query_params.get("payment", "").strip().upper()
     if payment_tag in {"ANY", "ALL", "NONE"}:
         payment_tag = ""
 
-    dishes = price_source.search_dishes(query=query, locality=locality)
+    active_zone = None
+    if lat_raw is not None and lon_raw is not None:
+        try:
+            active_zone = find_nearest_zone(float(lat_raw), float(lon_raw))
+            if active_zone:
+                zone_slug = active_zone.slug
+        except (TypeError, ValueError):
+            pass
+    elif zone_slug and zone_slug.lower() != "all":
+        active_zone = LocationZone.objects.filter(slug=zone_slug).first()
+
+    dishes = price_source.search_dishes(
+        query=query, locality=locality, zone_slug=zone_slug
+    )
     all_coupons = price_source.get_active_coupons()
     coupons_by_app = defaultdict(list)
     for c in all_coupons:
@@ -139,14 +156,37 @@ def _compare_dishes_impl(request):
         .distinct()
         .order_by("locality")
     )
+    zones = [
+        {
+            "slug": z.slug,
+            "name": z.name,
+            "city": z.city,
+            "pincode": z.pincode,
+            "zomato_city_slug": z.zomato_city_slug,
+        }
+        for z in LocationZone.objects.all()
+    ]
 
     return Response(
         {
             "count": len(results),
             "localities": localities,
+            "zones": zones,
+            "active_zone": (
+                {
+                    "slug": active_zone.slug,
+                    "name": active_zone.name,
+                    "city": active_zone.city,
+                    "pincode": active_zone.pincode,
+                    "zomato_city_slug": active_zone.zomato_city_slug,
+                }
+                if active_zone
+                else None
+            ),
             "filters": {
                 "q": query,
                 "locality": locality or "All",
+                "zone": zone_slug or "all",
                 "zomato_gold": zomato_gold,
                 "swiggy_one": swiggy_one,
                 "payment": payment_tag or "ANY",

@@ -1,10 +1,17 @@
 from django.contrib import admin
-from .models import Restaurant, Dish, AppListing, Coupon, StagingIngestion
+from .models import Restaurant, Dish, AppListing, Coupon, StagingIngestion, LocationZone
+
+
+@admin.register(LocationZone)
+class LocationZoneAdmin(admin.ModelAdmin):
+    list_display = ("name", "slug", "city", "pincode", "zomato_city_slug")
+    search_fields = ("name", "slug", "city", "pincode")
 
 
 @admin.register(Restaurant)
 class RestaurantAdmin(admin.ModelAdmin):
-    list_display = ("name", "locality", "city")
+    list_display = ("name", "locality", "city", "zone")
+    list_filter = ("zone", "city")
     search_fields = ("name", "locality", "city")
 
 

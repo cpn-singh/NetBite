@@ -11,6 +11,7 @@ from comparator.models import (
     CouponScope,
     DiscountType,
     Dish,
+    LocationZone,
     Restaurant,
 )
 
@@ -26,19 +27,41 @@ class Command(BaseCommand):
         Coupon.objects.all().delete()
         Dish.objects.all().delete()
         Restaurant.objects.all().delete()
+        LocationZone.objects.all().delete()
+
+        zones_spec = [
+            ("delhi-cp", "Connaught Place", "Delhi", "110001", "28.631500", "77.216700", "ncr"),
+            ("noida-sec-18", "Noida Sector 18", "Noida", "201301", "28.570800", "77.326100", "noida"),
+            ("delhi-rajouri-garden", "Rajouri Garden", "Delhi", "110027", "28.641600", "77.121900", "ncr"),
+            ("delhi-hauz-khas", "Hauz Khas", "Delhi", "110016", "28.553500", "77.194200", "ncr"),
+            ("noida-sec-62", "Noida Sector 62", "Noida", "201309", "28.627900", "77.364900", "noida"),
+            ("delhi-saket", "Saket", "Delhi", "110017", "28.524500", "77.206600", "ncr"),
+        ]
+        zones = {}
+        for slug, name, city, pincode, lat, lon, z_slug in zones_spec:
+            zones[slug] = LocationZone.objects.create(
+                slug=slug,
+                name=name,
+                city=city,
+                pincode=pincode,
+                latitude=Decimal(lat),
+                longitude=Decimal(lon),
+                zomato_city_slug=z_slug,
+            )
 
         restaurants_data = [
-            ("McDonald's", "Connaught Place", "Delhi NCR", 28.6315, 77.2167),
-            ("Domino's Pizza", "Sector 18 Noida", "Delhi NCR", 28.5708, 77.3261),
-            ("Starbucks", "Hauz Khas", "Delhi NCR", 28.5535, 77.1942),
-            ("KFC", "Rajouri Garden", "Delhi NCR", 28.6416, 77.1219),
-            ("Subway", "Sector 62 Noida", "Delhi NCR", 28.6279, 77.3649),
-            ("Burger King", "Saket", "Delhi NCR", 28.5245, 77.2066),
+            ("McDonald's", "Connaught Place", "Delhi NCR", 28.6315, 77.2167, "delhi-cp"),
+            ("Domino's Pizza", "Sector 18 Noida", "Delhi NCR", 28.5708, 77.3261, "noida-sec-18"),
+            ("Starbucks", "Hauz Khas", "Delhi NCR", 28.5535, 77.1942, "delhi-hauz-khas"),
+            ("KFC", "Rajouri Garden", "Delhi NCR", 28.6416, 77.1219, "delhi-rajouri-garden"),
+            ("Subway", "Sector 62 Noida", "Delhi NCR", 28.6279, 77.3649, "noida-sec-62"),
+            ("Burger King", "Saket", "Delhi NCR", 28.5245, 77.2066, "delhi-saket"),
         ]
 
         restaurants = {}
-        for name, locality, city, lat, lon in restaurants_data:
+        for name, locality, city, lat, lon, z_slug in restaurants_data:
             restaurants[name] = Restaurant.objects.create(
+                zone=zones[z_slug],
                 name=name,
                 locality=locality,
                 city=city,

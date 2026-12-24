@@ -10,7 +10,30 @@ class AppName(models.TextChoices):
     EATSURE = "EATSURE", "EatSure"
 
 
+class LocationZone(models.Model):
+    slug = models.SlugField(unique=True)
+    name = models.CharField(max_length=120)
+    city = models.CharField(max_length=80)
+    pincode = models.CharField(max_length=10)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    zomato_city_slug = models.CharField(max_length=50, default="ncr")
+
+    class Meta:
+        ordering = ["city", "name"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.pincode})"
+
+
 class Restaurant(models.Model):
+    zone = models.ForeignKey(
+        LocationZone,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="restaurants",
+    )
     name = models.CharField(max_length=200)
     locality = models.CharField(max_length=120, db_index=True)
     city = models.CharField(max_length=100, default="Delhi NCR")

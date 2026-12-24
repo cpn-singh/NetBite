@@ -244,3 +244,39 @@ class ApiEndpointTests(TestCase):
         self.assertEqual(res_verified["link_precision"], "outlet_direct")
         self.assertEqual(res_verified["url"], "https://www.zomato.com/ncr/test-kitchen-cp/order")
 
+    def test_location_zone_and_gps_matching(self):
+        from comparator.models import LocationZone
+
+        noida_zone = LocationZone.objects.create(
+            slug="noida-sec-62",
+            name="Noida Sector 62",
+            city="Noida",
+            pincode="201309",
+            latitude=Decimal("28.627900"),
+            longitude=Decimal("77.364900"),
+            zomato_city_slug="noida",
+        )
+        cp_zone = LocationZone.objects.create(
+            slug="delhi-cp",
+            name="Connaught Place",
+            city="Delhi",
+            pincode="110001",
+            latitude=Decimal("28.631500"),
+            longitude=Decimal("77.216700"),
+            zomato_city_slug="ncr",
+        )
+        self.rest.zone = cp_zone
+        self.rest.save()
+
+        # GPS near Noida Sector 62 should resolve active_zone to noida-sec-62
+        resp = self.client.get("/api/compare/?lat=28.628&lon=77.365")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["active_zone"]["slug"], noida_zone.slug)
+        self.assertEqual(resp.json()["count"], 0)
+
+        # GPS near Connaught Place should resolve active_zone to delhi-cp and return Test Kitchen
+        resp_cp = self.client.get("/api/compare/?lat=28.631&lon=77.217")
+        self.assertEqual(resp_cp.status_code, 200)
+        self.assertEqual(resp_cp.json()["active_zone"]["slug"], cp_zone.slug)
+        self.assertEqual(resp_cp.json()["count"], 1)
+
