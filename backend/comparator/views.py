@@ -11,7 +11,11 @@ from rest_framework.response import Response
 
 from comparator.models import AppName, Dish, Restaurant
 from comparator.pricing import CustomCouponInput, evaluate_best_checkout
-from comparator.services.ai_agent import ai_extract_and_upsert_listing
+from comparator.services.ai_agent import (
+    ai_extract_and_ingest_coupon,
+    ai_extract_and_upsert_listing,
+)
+from comparator.services.auto_sync import run_auto_discovery_sync
 from comparator.services.ingestion import ingest_promo_text
 from comparator.services.sources import DatabasePriceSource
 
@@ -330,15 +334,26 @@ def ingest_promo(request):
     data = request.data or {}
     raw_text = str(data.get("raw_text", "")).strip()
     app_name = str(data.get("app_name", "")).strip().upper()
+    image_base64 = str(data.get("image_base64", "")).strip()
+    image_mime = str(data.get("image_mime", "image/png")).strip()
+    source_url = str(data.get("source_url", "")).strip()
+    restaurant_id = data.get("restaurant_id")
 
-    if not raw_text or not app_name:
+    if not app_name or (not raw_text and not image_base64):
         return Response(
-            {"error": "Both 'raw_text' and 'app_name' are required."},
+            {"error": "'app_name' and either 'raw_text' or 'image_base64' are required."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
     try:
-        result = ingest_promo_text(raw_text=raw_text, app_name=app_name)
+        result = ai_extract_and_ingest_coupon(
+            app_name=app_name,
+            raw_text=raw_text,
+            image_base64=image_base64,
+            image_mime=image_mime,
+            restaurant_id=int(restaurant_id) if restaurant_id else None,
+            source_url=source_url,
+        )
     except ValidationError as exc:
         return Response(
             {"error": "Validation failed", "details": exc.errors()},
@@ -393,3 +408,10 @@ def ai_sync_price(request):
         else status.HTTP_202_ACCEPTED
     )
     return Response(result, status=http_status)
+
+
+@api_view(["GET", "POST"])
+def cron_sync_offers(request):
+    """Automated endpoint for Vercel Cron or background refresh."""
+    summary = run_auto_discovery_sync(force=True)
+    return Response(summary, status=status.HTTP_200_OK)

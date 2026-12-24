@@ -114,6 +114,11 @@ class Coupon(models.Model):
     )
     requires_membership = models.BooleanField(default=False)
     payment_tag = models.CharField(max_length=32, blank=True, default="")
+    excluded_categories = models.JSONField(default=list, blank=True)
+    source_url = models.URLField(max_length=500, blank=True, default="")
+    captured_at = models.DateTimeField(default=timezone.now)
+    confidence_score = models.FloatField(default=1.0)
+    is_estimated = models.BooleanField(default=False)
     expires_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
 

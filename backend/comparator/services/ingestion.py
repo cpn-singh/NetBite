@@ -141,26 +141,98 @@ def parse_promo_text_to_coupon(
         re.search(r"\b(gold|swiggy\s*one|one\s*member|membership)\b", text, re.IGNORECASE)
     )
 
+    # Scope & target_name detection
+    scope = "PLATFORM"
+    target_name: Optional[str] = None
+
+    cat_map = {
+        "pizza": "Pizza",
+        "pizzas": "Pizza",
+        "burger": "Burgers",
+        "burgers": "Burgers",
+        "biryani": "Biryani",
+        "beverages": "Cafe & Beverages",
+        "coffee": "Cafe & Beverages",
+        "dessert": "Desserts",
+        "desserts": "Desserts",
+        "sub": "Sandwiches & Wraps",
+        "subs": "Sandwiches & Wraps",
+        "wraps": "Sandwiches & Wraps",
+    }
+    text_for_scope = re.sub(
+        r"(?:excluding|except|not\s+valid\s+on)\s+[A-Za-z0-9\s,&]+",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
+    dish_match = re.search(
+        r"(?:valid\s+only\s+on|only\s+on|valid\s+on)\s+([A-Za-z0-9\s&\-\(\)]{3,40}?)(?:\s+(?:above|orders|with|use|$)|[|\.,]|$)",
+        text_for_scope,
+        re.IGNORECASE,
+    )
+    if dish_match:
+        candidate = dish_match.group(1).strip()
+        cand_lower = candidate.lower()
+        if cand_lower in cat_map:
+            scope = "CATEGORY"
+            target_name = cat_map[cand_lower]
+        else:
+            scope = "DISH"
+            target_name = candidate
+        confidence += 0.05
+    else:
+        for kw, cat_val in cat_map.items():
+            if re.search(rf"\b(?:on|for)\s+{kw}\b", text_for_scope, re.IGNORECASE):
+                scope = "CATEGORY"
+                target_name = cat_val
+                break
+
+    # Excluded categories detection ("excluding beverages & desserts", "not valid on beverages")
+    excluded_categories: list[str] = []
+    excl_match = re.search(
+        r"(?:excluding|except|not\s+valid\s+on)\s+([A-Za-z0-9\s,&]+?)(?:[|\.]|$)",
+        text,
+        re.IGNORECASE,
+    )
+    if excl_match:
+        excl_raw = excl_match.group(1).lower()
+        for kw, cat_val in cat_map.items():
+            if re.search(rf"\b{kw}\b", excl_raw) and cat_val not in excluded_categories:
+                excluded_categories.append(cat_val)
+
     confidence = min(round(confidence, 2), 0.95)
 
     return DetectedCoupon(
         app_name=app_upper,  # type: ignore[arg-type]
         code=code,
         description=text[:300],
-        scope="PLATFORM",
+        scope=scope,  # type: ignore[arg-type]
+        target_name=target_name,
+        excluded_categories=excluded_categories,
         discount_type=discount_type,  # type: ignore[arg-type]
         discount_value=discount_value,
         max_discount_cap=max_cap,
         min_order_value=min_order_value,
         requires_membership=requires_membership,
         payment_tag=payment_tag,
+        captured_at=timezone.now(),
         confidence=confidence,
     )
 
 
-def ingest_promo_text(raw_text: str, app_name: str) -> dict:
+def ingest_promo_text(
+    raw_text: str,
+    app_name: str,
+    llm_hook: Optional[Callable[[str, str], dict]] = None,
+    restaurant_id: Optional[int] = None,
+    source_url: str = "",
+) -> dict:
     """Parse raw promo text and save to Coupon if confidence >= 0.75, else StagingIngestion."""
-    detected = parse_promo_text_to_coupon(raw_text, app_name)
+    detected = parse_promo_text_to_coupon(raw_text, app_name, llm_hook=llm_hook)
+    if restaurant_id is not None and detected.scope == "PLATFORM":
+        detected.scope = "RESTAURANT"
+    if source_url:
+        detected.source_url = source_url
 
     if detected.confidence < CONFIDENCE_THRESHOLD:
         staging = StagingIngestion.objects.create(
@@ -181,15 +253,21 @@ def ingest_promo_text(raw_text: str, app_name: str) -> dict:
         app_name=detected.app_name,
         code=detected.code,
         defaults={
+            "restaurant_id": restaurant_id,
             "description": detected.description,
             "scope": detected.scope,
             "target_name": detected.target_name,
+            "excluded_categories": detected.excluded_categories,
             "discount_type": detected.discount_type,
             "discount_value": detected.discount_value,
             "max_discount_cap": detected.max_discount_cap,
             "min_order_value": detected.min_order_value,
             "requires_membership": detected.requires_membership,
             "payment_tag": detected.payment_tag,
+            "source_url": detected.source_url,
+            "captured_at": detected.captured_at or timezone.now(),
+            "confidence_score": detected.confidence,
+            "is_estimated": detected.confidence < 0.85,
             "expires_at": detected.expires_at,
             "is_active": True,
         },

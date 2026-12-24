@@ -183,3 +183,36 @@ class ApiEndpointTests(TestCase):
         self.assertEqual(ai_resp.json()["routed_to"], "LIVE")
         self.assertEqual(float(ai_resp.json()["extracted"]["item_base_price"]), 265.0)
 
+    def test_coupon_exclusions_and_dish_scope(self):
+        from comparator.services.ingestion import parse_promo_text_to_coupon
+
+        excl_coupon = parse_promo_text_to_coupon(
+            "Flat ₹120 OFF on orders above ₹299 | Code SAVE120 | Not valid on beverages & desserts",
+            "SWIGGY",
+        )
+        self.assertEqual(excl_coupon.code, "SAVE120")
+        self.assertIn("Cafe & Beverages", excl_coupon.excluded_categories)
+        self.assertIn("Desserts", excl_coupon.excluded_categories)
+
+        # Should NOT apply to Beverages
+        elig_bev = filter_eligible_coupons([excl_coupon], "Caffe Latte", "Cafe & Beverages", False)
+        self.assertEqual(len(elig_bev), 0)
+
+        # SHOULD apply to Burgers
+        elig_burger = filter_eligible_coupons([excl_coupon], "Chicken Whopper", "Burgers", False)
+        self.assertEqual(len(elig_burger), 1)
+
+        # Dish-specific coupon
+        dish_coupon = parse_promo_text_to_coupon(
+            "Gold Exclusive: Valid only on Chicken Whopper | Flat ₹75 OFF above ₹199 | Use WHOPPER75 via UPI",
+            "ZOMATO",
+        )
+        self.assertEqual(dish_coupon.scope, "DISH")
+        self.assertEqual(dish_coupon.target_name, "Chicken Whopper")
+        self.assertTrue(dish_coupon.requires_membership)
+        self.assertEqual(dish_coupon.payment_tag, "UPI")
+
+        cron_resp = self.client.get("/api/cron/sync-offers/")
+        self.assertEqual(cron_resp.status_code, 200)
+        self.assertGreaterEqual(cron_resp.json()["live_updated"], 4)
+

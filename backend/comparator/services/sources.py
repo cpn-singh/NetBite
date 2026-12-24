@@ -61,6 +61,11 @@ class DatabasePriceSource(PriceSource):
             or AppListing.objects.filter(deep_link__icontains="example.com").exists()
         ):
             call_command("seed_data", verbosity=0)
+
+        # Automatically discover & sync latest offer banners into Coupon / StagingIngestion
+        from comparator.services.auto_sync import run_auto_discovery_sync
+
+        run_auto_discovery_sync(force=False)
         cls._db_ready = True
 
     def search_dishes(self, query: str = "", locality: str = "") -> list[Dish]:

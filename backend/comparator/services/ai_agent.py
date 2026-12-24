@@ -9,8 +9,8 @@ from typing import Optional
 import requests
 
 from comparator.models import Dish
-from comparator.services.ingestion import upsert_listing_from_ai
-from comparator.services.schemas import ExtractedListing
+from comparator.services.ingestion import ingest_promo_text, upsert_listing_from_ai
+from comparator.services.schemas import DetectedCoupon, ExtractedListing
 
 GEMINI_API_URL = (
     "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -190,4 +190,110 @@ def ai_extract_and_upsert_listing(
         **route_result,
         "used_gemini": used_llm,
         "extracted": validated.model_dump(mode="json"),
+    }
+
+
+COUPON_FEW_SHOT_PROMPT = """You are Stage 1 of the NetBite 3-Stage Coupon AI Pipeline.
+Extract messy Indian food-delivery promo copy or banner screenshots into strict JSON matching DetectedCoupon.
+Never invent coupons not present in the input.
+
+Examples (few-shot calibration):
+1) Input (ZOMATO): "50% OFF up to ₹100 | Use TRYNEW above ₹159"
+   Output: {"app_name":"ZOMATO","code":"TRYNEW","description":"50% OFF up to ₹100 above ₹159","scope":"PLATFORM","target_name":null,"excluded_categories":[],"discount_type":"PERCENT","discount_value":50,"max_discount_cap":100,"min_order_value":159,"requires_membership":false,"payment_tag":"","confidence":0.95}
+2) Input (SWIGGY): "Flat ₹120 OFF on orders above ₹299 | Code SAVE120 | Not valid on beverages & desserts"
+   Output: {"app_name":"SWIGGY","code":"SAVE120","description":"Flat ₹120 OFF above ₹299 excluding beverages & desserts","scope":"PLATFORM","target_name":null,"excluded_categories":["Cafe & Beverages","Desserts"],"discount_type":"FLAT","discount_value":120,"max_discount_cap":null,"min_order_value":299,"requires_membership":false,"payment_tag":"","confidence":0.92}
+3) Input (ZOMATO): "Gold Exclusive: Valid only on Chicken Whopper | Flat ₹75 OFF above ₹199 | Use WHOPPER75 via UPI"
+   Output: {"app_name":"ZOMATO","code":"WHOPPER75","description":"Gold Exclusive ₹75 OFF on Chicken Whopper via UPI","scope":"DISH","target_name":"Chicken Whopper","excluded_categories":[],"discount_type":"FLAT","discount_value":75,"max_discount_cap":null,"min_order_value":199,"requires_membership":true,"payment_tag":"UPI","confidence":0.93}
+"""
+
+
+def _gemini_extract_coupon(
+    app_name: str,
+    raw_text: str = "",
+    image_base64: str = "",
+    image_mime: str = "image/png",
+) -> Optional[dict]:
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None
+
+    prompt = (
+        f"{COUPON_FEW_SHOT_PROMPT}\n"
+        f"Now extract for app_name='{app_name}'. Return ONLY valid JSON (no markdown).\n"
+    )
+    if raw_text:
+        prompt += f"Banner/Promo Text:\n{raw_text}\n"
+
+    parts: list[dict] = [{"text": prompt}]
+    if image_base64:
+        b64 = image_base64.split(",", 1)[-1].strip()
+        parts.append({"inline_data": {"mime_type": image_mime, "data": b64}})
+
+    resp = requests.post(
+        f"{GEMINI_API_URL}?key={api_key}",
+        json={
+            "contents": [{"parts": parts}],
+            "generationConfig": {"temperature": 0.1},
+        },
+        timeout=20,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    text_out = data["candidates"][0]["content"]["parts"][0]["text"]
+    return _extract_json_object(text_out)
+
+
+def ai_extract_and_ingest_coupon(
+    app_name: str,
+    raw_text: str = "",
+    image_base64: str = "",
+    image_mime: str = "image/png",
+    restaurant_id: Optional[int] = None,
+    source_url: str = "",
+) -> dict:
+    """
+    Stage 1 AI Coupon Extractor:
+    - Uses Gemini few-shot/vision extraction when GEMINI_API_KEY is configured.
+    - Falls back to deterministic rule/regex extractor when offline or unconfigured.
+    - Validates via DetectedCoupon and routes >= 0.75 to Coupon, < 0.75 to StagingIngestion.
+    """
+    app_upper = app_name.strip().upper()
+    used_llm = False
+
+    def _llm_hook(text_in: str, app_in: str) -> dict:
+        nonlocal used_llm
+        extracted = _gemini_extract_coupon(
+            app_name=app_in,
+            raw_text=text_in,
+            image_base64=image_base64,
+            image_mime=image_mime,
+        )
+        if extracted is None:
+            raise RuntimeError("Gemini not configured")
+        used_llm = True
+        return extracted
+
+    hook = _llm_hook if os.environ.get("GEMINI_API_KEY", "").strip() else None
+    try:
+        res = ingest_promo_text(
+            raw_text=raw_text or "Banner image upload",
+            app_name=app_upper,
+            llm_hook=hook,
+            restaurant_id=restaurant_id,
+            source_url=source_url,
+        )
+    except Exception:
+        # Fallback to deterministic rule parser if LLM call fails
+        res = ingest_promo_text(
+            raw_text=raw_text or "Banner image upload",
+            app_name=app_upper,
+            llm_hook=None,
+            restaurant_id=restaurant_id,
+            source_url=source_url,
+        )
+        used_llm = False
+
+    return {
+        **res,
+        "used_gemini": used_llm,
     }

@@ -85,7 +85,7 @@ def filter_eligible_coupons(
             continue
 
         expires_at = getattr(c, "expires_at", None)
-        if expires_at is not None and expires_at < now:
+        if expires_at is not None and expires_at <= now:
             continue
 
         if getattr(c, "requires_membership", False) and not has_membership:
@@ -94,6 +94,19 @@ def filter_eligible_coupons(
         c_payment = (getattr(c, "payment_tag", "") or "").strip().upper()
         if c_payment and c_payment != normalized_payment:
             continue
+
+        excluded = [
+            str(ec).strip().lower()
+            for ec in (getattr(c, "excluded_categories", None) or [])
+            if str(ec).strip()
+        ]
+        if excluded and categories:
+            # Eligible only if at least one item category is NOT excluded
+            non_excluded = [
+                cat for cat in categories if not any(ex in cat or cat in ex for ex in excluded)
+            ]
+            if not non_excluded:
+                continue
 
         scope = getattr(c, "scope", "PLATFORM")
         target = (getattr(c, "target_name", None) or "").strip().lower()
@@ -255,6 +268,8 @@ def evaluate_best_checkout(
             "description": getattr(best_coupon, "description", ""),
             "discount_type": getattr(best_coupon, "discount_type", "FLAT"),
             "discount_amount": float(best_discount),
+            "confidence_score": float(getattr(best_coupon, "confidence_score", 1.0)),
+            "is_estimated": bool(getattr(best_coupon, "is_estimated", False)),
         }
 
     return {

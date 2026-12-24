@@ -22,15 +22,18 @@ class ExtractedListing(BaseModel):
 
 class DetectedCoupon(BaseModel):
     app_name: AppNameLiteral
-    code: str = Field(..., min_length=2, max_length=64)
+    code: str = Field(..., min_length=2, max_length=40)
     description: str = Field(..., min_length=3, max_length=300)
     scope: CouponScopeLiteral = "PLATFORM"
     target_name: Optional[str] = None
+    excluded_categories: list[str] = Field(default_factory=list)
     discount_type: DiscountTypeLiteral
     discount_value: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
     max_discount_cap: Optional[Decimal] = Field(default=None, ge=Decimal("0.00"))
     min_order_value: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
     requires_membership: bool = False
     payment_tag: str = ""
+    source_url: str = ""
+    captured_at: Optional[datetime] = None
     expires_at: Optional[datetime] = None
     confidence: float = Field(..., ge=0.0, le=1.0)
