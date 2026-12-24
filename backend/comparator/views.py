@@ -35,6 +35,16 @@ def _membership_for_app(app_name: str, zomato_gold: bool, swiggy_one: bool) -> b
 
 @api_view(["GET"])
 def compare_dishes(request):
+    try:
+        return _compare_dishes_impl(request)
+    except Exception as exc:
+        return Response(
+            {"error": f"{type(exc).__name__}: {exc}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+
+def _compare_dishes_impl(request):
     query = request.query_params.get("q", "").strip()
     locality = request.query_params.get("locality", "").strip()
     zomato_gold = _parse_bool(request.query_params.get("zomato_gold"))
