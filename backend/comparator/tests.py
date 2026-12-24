@@ -216,3 +216,31 @@ class ApiEndpointTests(TestCase):
         self.assertEqual(cron_resp.status_code, 200)
         self.assertGreaterEqual(cron_resp.json()["live_updated"], 4)
 
+    def test_link_resolver_precision_and_unverified_guard(self):
+        from comparator.models import AppListing, AppName
+        from comparator.services.link_resolver import (
+            resolve_listing_url,
+            validate_zomato_outlet_url,
+        )
+
+        self.assertTrue(
+            validate_zomato_outlet_url("https://www.zomato.com/ncr/mcdonalds-cp/order")
+        )
+        self.assertFalse(validate_zomato_outlet_url("https://www.zomato.com/ncr/order"))
+        self.assertFalse(validate_zomato_outlet_url("https://evil.com/ncr/x/order"))
+
+        z_listing = AppListing.objects.get(dish=self.dish, app_name=AppName.ZOMATO)
+        z_listing.outlet_order_url = "https://www.zomato.com/ncr/test-kitchen-cp/order"
+        z_listing.is_url_verified = False
+        z_listing.save()
+
+        res_unverified = resolve_listing_url(z_listing, self.rest, self.dish)
+        self.assertEqual(res_unverified["link_precision"], "city_portal")
+        self.assertEqual(res_unverified["url"], "https://www.zomato.com/ncr/order-food-online")
+
+        z_listing.is_url_verified = True
+        z_listing.save()
+        res_verified = resolve_listing_url(z_listing, self.rest, self.dish)
+        self.assertEqual(res_verified["link_precision"], "outlet_direct")
+        self.assertEqual(res_verified["url"], "https://www.zomato.com/ncr/test-kitchen-cp/order")
+

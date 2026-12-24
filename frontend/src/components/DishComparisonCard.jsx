@@ -1,6 +1,21 @@
-import { useState } from 'react';
-import { Plus, Sparkles, Tag, Clock, AlertCircle, CheckCircle2, ArrowUpRight, UtensilsCrossed } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, Sparkles, Tag, Clock, AlertCircle, CheckCircle2, ArrowUpRight, UtensilsCrossed, Copy } from 'lucide-react';
 import { cn } from '../utils/cn';
+
+const PRECISION_BADGE = {
+  dish_search: {
+    label: 'Direct Search',
+    cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  outlet_direct: {
+    label: 'Direct Outlet',
+    cls: 'bg-sky-50 text-sky-700 border-sky-200',
+  },
+  city_portal: {
+    label: 'Portal + Copy Dish',
+    cls: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+};
 
 const APP_THEME = {
   ZOMATO: {
@@ -37,7 +52,28 @@ function formatRelativeTime(isoString) {
 
 export function DishComparisonCard({ dish, onAddToCart }) {
   const [imgError, setImgError] = useState(false);
+  const [copiedNotice, setCopiedNotice] = useState(null);
   const winnerApp = dish.apps[0];
+
+  useEffect(() => {
+    if (!copiedNotice) return;
+    const t = setTimeout(() => setCopiedNotice(null), 3000);
+    return () => clearTimeout(t);
+  }, [copiedNotice]);
+
+  const handleOpenApp = (app) => {
+    if (app.link_precision === 'city_portal' && app.copy_query) {
+      try {
+        navigator.clipboard?.writeText(app.copy_query);
+      } catch {
+        // Clipboard may be unavailable in non-secure contexts
+      }
+      setCopiedNotice({
+        appName: app.app_name,
+        message: `Copied "${app.copy_query}" — paste it in ${app.app_label} search`,
+      });
+    }
+  };
 
   return (
     <section className="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xs transition hover:shadow-md hover:border-stone-300/80">
@@ -253,16 +289,35 @@ export function DishComparisonCard({ dish, onAddToCart }) {
                   </span>
                 </div>
 
-                {app.deep_link && (
-                  <a
-                    href={app.deep_link}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-lg border border-stone-200 bg-stone-50 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition"
-                  >
-                    Order on {app.app_label}
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </a>
+                {(app.action_url || app.deep_link) && (
+                  <div className="mt-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold',
+                          (PRECISION_BADGE[app.link_precision] || PRECISION_BADGE.city_portal).cls
+                        )}
+                      >
+                        {app.link_precision === 'city_portal' && <Copy className="h-2.5 w-2.5" />}
+                        {(PRECISION_BADGE[app.link_precision] || PRECISION_BADGE.city_portal).label}
+                      </span>
+                    </div>
+                    <a
+                      href={app.action_url || app.deep_link}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => handleOpenApp(app)}
+                      className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-stone-200 bg-stone-50 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition"
+                    >
+                      Open on {app.app_label}
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </a>
+                    {copiedNotice?.appName === app.app_name && (
+                      <p className="rounded-md bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 border border-emerald-200">
+                        {copiedNotice.message}
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

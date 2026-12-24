@@ -16,6 +16,7 @@ from comparator.services.ai_agent import (
     ai_extract_and_upsert_listing,
 )
 from comparator.services.auto_sync import run_auto_discovery_sync
+from comparator.services.link_resolver import resolve_listing_url
 from comparator.services.ingestion import ingest_promo_text
 from comparator.services.sources import DatabasePriceSource
 
@@ -86,11 +87,15 @@ def _compare_dishes_impl(request):
                 restaurant_id=dish.restaurant_id,
                 now=now,
             )
+            resolved_link = resolve_listing_url(listing, dish.restaurant, dish)
             app_rows.append(
                 {
                     "app_name": listing.app_name,
                     "app_label": listing.get_app_name_display(),
                     "deep_link": listing.deep_link,
+                    "action_url": resolved_link["url"],
+                    "link_precision": resolved_link["link_precision"],
+                    "copy_query": resolved_link["copy_query"],
                     "is_estimated": listing.is_estimated,
                     "confidence_score": listing.confidence_score,
                     "last_synced": listing.last_synced.isoformat(),
@@ -245,6 +250,8 @@ def compare_cart(request):
         missing_dishes = []
         latest_sync = None
         any_estimated = False
+        first_listing = None
+        first_dish = None
 
         for did, qty in qty_by_dish.items():
             dish = dishes_map[did]
@@ -255,6 +262,9 @@ def compare_cart(request):
             if listing is None:
                 missing_dishes.append(dish.name)
                 continue
+            if first_listing is None:
+                first_listing = listing
+                first_dish = dish
             item_total += listing.item_base_price * qty
             packaging_total += listing.packaging_charge * qty
             delivery_fee = max(delivery_fee, listing.delivery_fee)
@@ -292,11 +302,20 @@ def compare_cart(request):
             now=now,
         )
 
+        resolved_link = (
+            resolve_listing_url(first_listing, first_dish.restaurant, first_dish)
+            if first_listing and first_dish
+            else {"url": "", "link_precision": "city_portal", "copy_query": ""}
+        )
+
         available_apps.append(
             {
                 "app_name": app_code,
                 "app_label": app_label,
                 "available": True,
+                "action_url": resolved_link["url"],
+                "link_precision": resolved_link["link_precision"],
+                "copy_query": resolved_link["copy_query"],
                 "is_estimated": any_estimated,
                 "last_synced": latest_sync.isoformat() if latest_sync else None,
                 **bill,

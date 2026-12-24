@@ -293,21 +293,39 @@ class Command(BaseCommand):
                 loc_lower = restaurants[r_name].locality.lower()
                 is_noida = "noida" in loc_lower
 
+                outlet_url = ""
+                portal_url = ""
+                is_verified = False
+
                 if app_name == AppName.ZOMATO:
                     city_slug = "noida" if is_noida else "ncr"
-                    real_url = f"https://www.zomato.com/{city_slug}/order-food-online"
+                    portal_url = f"https://www.zomato.com/{city_slug}/order-food-online"
+                    real_url = portal_url
+                    if r_name == "McDonald's" and d_name == "McSpicy Chicken Burger":
+                        outlet_url = "https://www.zomato.com/ncr/mcdonalds-connaught-place-new-delhi/order"
+                        is_verified = True
+                    elif r_name == "Starbucks" and d_name == "Caffe Latte (Grande)":
+                        # Intentionally unverified slug to test guard
+                        outlet_url = "https://www.zomato.com/ncr/starbucks-unverified-slug/order"
+                        is_verified = False
                 elif app_name == AppName.SWIGGY:
                     real_url = f"https://www.swiggy.com/search?query={query_str}"
+                    is_verified = True
                 elif app_name == AppName.MAGICPIN:
                     city_slug = "Noida" if is_noida else "New-Delhi"
-                    real_url = f"https://magicpin.in/{city_slug}/food-delivery/"
+                    portal_url = f"https://magicpin.in/{city_slug}/food-delivery/"
+                    real_url = portal_url
                 else:
-                    real_url = "https://www.eatsure.com/"
+                    portal_url = "https://www.eatsure.com/"
+                    real_url = portal_url
 
                 AppListing.objects.create(
                     dish=dish,
                     app_name=app_name,
                     deep_link=real_url,
+                    outlet_order_url=outlet_url,
+                    city_portal_url=portal_url,
+                    is_url_verified=is_verified,
                     item_base_price=Decimal(base),
                     packaging_charge=Decimal(pkg),
                     delivery_fee=Decimal(deliv),

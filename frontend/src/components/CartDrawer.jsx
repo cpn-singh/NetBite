@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { X, Minus, Plus, Trash2, Tag, Sparkles, ShoppingBag } from 'lucide-react';
+import { X, Minus, Plus, Trash2, Tag, Sparkles, ShoppingBag, ArrowUpRight, Copy } from 'lucide-react';
 import { compareCart } from '../api/client';
 import { cn } from '../utils/cn';
 
@@ -27,6 +27,13 @@ export function CartDrawer({
   const [cartResult, setCartResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [copiedNotice, setCopiedNotice] = useState(null);
+
+  useEffect(() => {
+    if (!copiedNotice) return;
+    const t = setTimeout(() => setCopiedNotice(null), 3000);
+    return () => clearTimeout(t);
+  }, [copiedNotice]);
 
   useEffect(() => {
     if (!isOpen || cartItems.length === 0) {
@@ -316,6 +323,39 @@ export function CartDrawer({
                         <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800 border border-amber-200/60">
                           {app.next_best_coupon.message}
                         </p>
+                      )}
+
+                      {app.action_url && (
+                        <div className="pt-1 space-y-1">
+                          <a
+                            href={app.action_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={() => {
+                              if (app.link_precision === 'city_portal' && app.copy_query) {
+                                try {
+                                  navigator.clipboard?.writeText(app.copy_query);
+                                } catch {
+                                  // ignore
+                                }
+                                setCopiedNotice({
+                                  appName: app.app_name,
+                                  message: `Copied "${app.copy_query}" — paste it in ${app.app_label} search`,
+                                });
+                              }
+                            }}
+                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-900 hover:text-white transition"
+                          >
+                            {app.link_precision === 'city_portal' && <Copy className="h-3 w-3" />}
+                            Open on {app.app_label}
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </a>
+                          {copiedNotice?.appName === app.app_name && (
+                            <p className="rounded-md bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 border border-emerald-200">
+                              {copiedNotice.message}
+                            </p>
+                          )}
+                        </div>
                       )}
                     </div>
                   ))}

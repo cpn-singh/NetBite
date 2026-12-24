@@ -47,6 +47,9 @@ class AppListing(models.Model):
     )
     app_name = models.CharField(max_length=20, choices=AppName.choices, db_index=True)
     deep_link = models.URLField(max_length=500, blank=True, default="")
+    outlet_order_url = models.URLField(max_length=500, blank=True, default="")
+    city_portal_url = models.URLField(max_length=500, blank=True, default="")
+    is_url_verified = models.BooleanField(default=False)
     item_base_price = models.DecimalField(max_digits=10, decimal_places=2)
     packaging_charge = models.DecimalField(
         max_digits=10, decimal_places=2, default=Decimal("0.00")
