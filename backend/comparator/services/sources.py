@@ -28,7 +28,30 @@ class PriceSource(ABC):
 class DatabasePriceSource(PriceSource):
     """Default SQLite/ORM-backed PriceSource with prefetched listings."""
 
+    _db_ready = False
+
+    @classmethod
+    def _ensure_db_ready(cls) -> None:
+        if cls._db_ready:
+            return
+        from comparator.models import Restaurant
+
+        try:
+            if Restaurant.objects.exists():
+                cls._db_ready = True
+                return
+        except Exception:
+            pass
+
+        from django.core.management import call_command
+
+        call_command("migrate", interactive=False, verbosity=0)
+        if not Restaurant.objects.exists():
+            call_command("seed_data", verbosity=0)
+        cls._db_ready = True
+
     def search_dishes(self, query: str = "", locality: str = "") -> list[Dish]:
+        self._ensure_db_ready()
         qs = Dish.objects.select_related("restaurant").prefetch_related(
             Prefetch("listings", queryset=AppListing.objects.order_by("app_name"))
         )
@@ -44,6 +67,7 @@ class DatabasePriceSource(PriceSource):
         return list(qs.distinct()[:25])
 
     def get_dishes_by_ids(self, dish_ids: Iterable[int]) -> list[Dish]:
+        self._ensure_db_ready()
         ids = list(dish_ids)
         if not ids:
             return []
