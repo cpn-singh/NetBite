@@ -43,10 +43,12 @@ class DatabasePriceSource(PriceSource):
             missing_seed_images = Dish.objects.filter(
                 name="McSpicy Chicken Burger", image_url=""
             ).exists()
-            has_placeholder_links = AppListing.objects.filter(
-                deep_link__icontains="example.com"
-            ).exists()
-            if has_data and not missing_seed_images and not has_placeholder_links:
+            has_old_links = (
+                AppListing.objects.filter(deep_link__icontains="example.com").exists()
+                or AppListing.objects.filter(deep_link__icontains="zomato.com/ncr/restaurants").exists()
+                or AppListing.objects.filter(deep_link__icontains="magicpin.in/search").exists()
+            )
+            if has_data and not missing_seed_images and not has_old_links:
                 cls._db_ready = True
                 return
         except Exception:
@@ -59,6 +61,8 @@ class DatabasePriceSource(PriceSource):
             not Restaurant.objects.exists()
             or Dish.objects.filter(name="McSpicy Chicken Burger", image_url="").exists()
             or AppListing.objects.filter(deep_link__icontains="example.com").exists()
+            or AppListing.objects.filter(deep_link__icontains="zomato.com/ncr/restaurants").exists()
+            or AppListing.objects.filter(deep_link__icontains="magicpin.in/search").exists()
         ):
             call_command("seed_data", verbosity=0)
 

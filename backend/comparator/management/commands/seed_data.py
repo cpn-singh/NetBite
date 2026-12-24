@@ -290,14 +290,19 @@ class Command(BaseCommand):
             dish_count += 1
             for app_name, (base, pkg, deliv, plat, est, mins) in apps.items():
                 query_str = quote_plus(f"{r_name} {d_name}")
+                loc_lower = restaurants[r_name].locality.lower()
+                is_noida = "noida" in loc_lower
+
                 if app_name == AppName.ZOMATO:
-                    real_url = f"https://www.zomato.com/ncr/restaurants?q={query_str}"
+                    city_slug = "noida" if is_noida else "ncr"
+                    real_url = f"https://www.zomato.com/{city_slug}/order-food-online"
                 elif app_name == AppName.SWIGGY:
                     real_url = f"https://www.swiggy.com/search?query={query_str}"
                 elif app_name == AppName.MAGICPIN:
-                    real_url = f"https://magicpin.in/search?q={query_str}"
+                    city_slug = "Noida" if is_noida else "New-Delhi"
+                    real_url = f"https://magicpin.in/{city_slug}/food-delivery/"
                 else:
-                    real_url = f"https://www.eatsure.com/search?q={query_str}"
+                    real_url = "https://www.eatsure.com/"
 
                 AppListing.objects.create(
                     dish=dish,
