@@ -287,3 +287,73 @@ class ApiEndpointTests(TestCase):
         self.assertEqual(resp_cp.json()["active_zone"]["slug"], cp_zone.slug)
         self.assertEqual(resp_cp.json()["count"], 1)
 
+    def test_browser_worker_pydantic_validation_and_staging_routing(self):
+        from comparator.models import AppListing, AppName, LocationZone, StagingIngestion
+        from comparator.services.browser_worker import validate_and_persist_browser_result
+
+        zone = LocationZone.objects.create(
+            slug="delhi-cp",
+            name="Connaught Place",
+            city="Delhi",
+            pincode="110001",
+            latitude=Decimal("28.631500"),
+            longitude=Decimal("77.216700"),
+            zomato_city_slug="ncr",
+        )
+        AppListing.objects.filter(dish=self.dish).update(zone=zone)
+
+        # 1. Negative/zero price -> StagingIngestion
+        bad_res = validate_and_persist_browser_result(
+            dish=self.dish,
+            zone=zone,
+            app_name=AppName.ZOMATO,
+            raw_result={"item_base_price": 0, "confidence": 0.9},
+        )
+        self.assertEqual(bad_res["routed_to"], "STAGING")
+        self.assertEqual(StagingIngestion.objects.filter(source_type="BROWSER_LISTING").count(), 1)
+
+        # 2. Low confidence (< 0.75) -> StagingIngestion
+        low_res = validate_and_persist_browser_result(
+            dish=self.dish,
+            zone=zone,
+            app_name=AppName.ZOMATO,
+            raw_result={"item_base_price": "260.00", "confidence": 0.60},
+        )
+        self.assertEqual(low_res["routed_to"], "STAGING")
+
+        # 3. High confidence with invalid Zomato URL -> LIVE price update, but is_url_verified=False
+        unverified_res = validate_and_persist_browser_result(
+            dish=self.dish,
+            zone=zone,
+            app_name=AppName.ZOMATO,
+            raw_result={
+                "item_base_price": "275.00",
+                "packaging_charge": "22.00",
+                "delivery_fee": "40.00",
+                "platform_fee": "10.00",
+                "landed_url": "https://www.zomato.com/ncr/order-food-online",
+                "confidence": 0.91,
+            },
+        )
+        self.assertEqual(unverified_res["routed_to"], "LIVE")
+        self.assertFalse(unverified_res["is_url_verified"])
+
+        # 4. High confidence with verified /order URL + coupon -> LIVE + is_url_verified=True
+        verified_res = validate_and_persist_browser_result(
+            dish=self.dish,
+            zone=zone,
+            app_name=AppName.ZOMATO,
+            raw_result={
+                "item_base_price": "280.00",
+                "packaging_charge": "22.00",
+                "delivery_fee": "40.00",
+                "platform_fee": "10.00",
+                "coupon_text": "Flat ₹100 OFF above ₹249 | Use ZOMATO100",
+                "landed_url": "https://www.zomato.com/ncr/test-kitchen-cp/order",
+                "confidence": 0.95,
+            },
+        )
+        self.assertEqual(verified_res["routed_to"], "LIVE")
+        self.assertTrue(verified_res["is_url_verified"])
+        self.assertEqual(verified_res["coupon_result"]["routed_to"], "LIVE")
+

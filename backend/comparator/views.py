@@ -16,6 +16,7 @@ from comparator.services.ai_agent import (
     ai_extract_and_upsert_listing,
 )
 from comparator.services.auto_sync import run_auto_discovery_sync
+from comparator.services.browser_worker import enqueue_browser_lookup, get_browser_job
 from comparator.services.geo import find_nearest_zone
 from comparator.services.link_resolver import resolve_listing_url
 from comparator.services.ingestion import ingest_promo_text
@@ -499,3 +500,37 @@ def cron_sync_offers(request):
     """Automated endpoint for Vercel Cron or background refresh."""
     summary = run_auto_discovery_sync(force=True)
     return Response(summary, status=status.HTTP_200_OK)
+
+
+@api_view(["POST"])
+def trigger_browser_lookup(request):
+    """Non-blocking endpoint: enqueues async browser-use lookup and returns 202 immediately."""
+    data = request.data or {}
+    dish_id = data.get("dish_id")
+    zone_slug = str(data.get("zone", "")).strip()
+    app_name = str(data.get("app_name", AppName.ZOMATO)).strip().upper()
+
+    if not dish_id or not zone_slug or app_name not in {AppName.ZOMATO, AppName.SWIGGY}:
+        return Response(
+            {"error": "Provide 'dish_id', 'zone', and 'app_name' (ZOMATO or SWIGGY)."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not Dish.objects.filter(id=int(dish_id)).exists():
+        return Response({"error": "Dish not found."}, status=status.HTTP_404_NOT_FOUND)
+    if not LocationZone.objects.filter(slug=zone_slug).exists():
+        return Response({"error": "LocationZone not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    job_id = enqueue_browser_lookup(int(dish_id), zone_slug, app_name)
+    return Response(
+        {"job_id": job_id, "status": "PENDING"},
+        status=status.HTTP_202_ACCEPTED,
+    )
+
+
+@api_view(["GET"])
+def browser_lookup_status(request, job_id: str):
+    job = get_browser_job(job_id)
+    if job is None:
+        return Response({"error": "Job not found."}, status=status.HTTP_404_NOT_FOUND)
+    return Response(job, status=status.HTTP_200_OK)

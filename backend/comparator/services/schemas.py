@@ -37,3 +37,16 @@ class DetectedCoupon(BaseModel):
     captured_at: Optional[datetime] = None
     expires_at: Optional[datetime] = None
     confidence: float = Field(..., ge=0.0, le=1.0)
+
+
+class BrowserAgentExtraction(BaseModel):
+    app_name: AppNameLiteral
+    dish_name: str = ""
+    restaurant_name: str = ""
+    item_base_price: Decimal = Field(..., gt=Decimal("0.00"))
+    packaging_charge: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+    delivery_fee: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+    platform_fee: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0.00"))
+    coupon_text: str = ""
+    landed_url: str = ""
+    confidence: float = Field(..., ge=0.0, le=1.0)
