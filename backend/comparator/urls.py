@@ -5,4 +5,5 @@ urlpatterns = [
     path("compare/", views.compare_dishes, name="compare-dishes"),
     path("compare-cart/", views.compare_cart, name="compare-cart"),
     path("ingest/promo/", views.ingest_promo, name="ingest-promo"),
+    path("ai/sync-price/", views.ai_sync_price, name="ai-sync-price"),
 ]

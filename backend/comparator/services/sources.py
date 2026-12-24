@@ -34,16 +34,19 @@ class DatabasePriceSource(PriceSource):
     def _ensure_db_ready(cls) -> None:
         if cls._db_ready:
             return
-        from comparator.models import Dish, Restaurant
+        from comparator.models import AppListing, Dish, Restaurant
 
         try:
-            # Verify latest schema column (image_url) exists and seeded items have images
+            # Verify latest schema column (image_url) exists and seeded items have images & real links
             Dish.objects.values_list("image_url", flat=True).first()
             has_data = Restaurant.objects.exists()
             missing_seed_images = Dish.objects.filter(
                 name="McSpicy Chicken Burger", image_url=""
             ).exists()
-            if has_data and not missing_seed_images:
+            has_placeholder_links = AppListing.objects.filter(
+                deep_link__icontains="example.com"
+            ).exists()
+            if has_data and not missing_seed_images and not has_placeholder_links:
                 cls._db_ready = True
                 return
         except Exception:
@@ -52,9 +55,11 @@ class DatabasePriceSource(PriceSource):
         from django.core.management import call_command
 
         call_command("migrate", interactive=False, verbosity=0)
-        if not Restaurant.objects.exists() or Dish.objects.filter(
-            name="McSpicy Chicken Burger", image_url=""
-        ).exists():
+        if (
+            not Restaurant.objects.exists()
+            or Dish.objects.filter(name="McSpicy Chicken Burger", image_url="").exists()
+            or AppListing.objects.filter(deep_link__icontains="example.com").exists()
+        ):
             call_command("seed_data", verbosity=0)
         cls._db_ready = True
 

@@ -3,6 +3,7 @@ import { fetchComparisons } from './api/client';
 import { TopBar } from './components/TopBar';
 import { DishComparisonCard } from './components/DishComparisonCard';
 import { CartDrawer } from './components/CartDrawer';
+import { AISyncModal } from './components/AISyncModal';
 
 export function App() {
   const [query, setQuery] = useState('');
@@ -20,6 +21,8 @@ export function App() {
 
   const [cartItems, setCartItems] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [aiSyncOpen, setAiSyncOpen] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,7 +48,7 @@ export function App() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, locality, zomatoGold, swiggyOne, payment]);
+  }, [query, locality, zomatoGold, swiggyOne, payment, refreshTick]);
 
   const categories = useMemo(() => {
     const set = new Set(results.map((r) => r.category).filter(Boolean));
@@ -115,6 +118,7 @@ export function App() {
         onSelectCategory={setSelectedCategory}
         cartCount={totalCartCount}
         onOpenCart={() => setCartOpen(true)}
+        onOpenAISync={() => setAiSyncOpen(true)}
       />
 
       <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
@@ -175,6 +179,13 @@ export function App() {
         zomatoGold={zomatoGold}
         swiggyOne={swiggyOne}
         payment={payment}
+      />
+
+      <AISyncModal
+        isOpen={aiSyncOpen}
+        onClose={() => setAiSyncOpen(false)}
+        dishes={results}
+        onSynced={() => setRefreshTick((t) => t + 1)}
       />
     </div>
   );

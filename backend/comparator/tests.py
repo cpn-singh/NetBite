@@ -170,3 +170,16 @@ class ApiEndpointTests(TestCase):
         self.assertEqual(low_conf_resp.status_code, 202)
         self.assertEqual(low_conf_resp.json()["routed_to"], "STAGING")
 
+        ai_resp = self.client.post(
+            "/api/ai/sync-price/",
+            data={
+                "dish_id": self.dish.id,
+                "app_name": "ZOMATO",
+                "raw_text": "Item ₹265, Packaging ₹22, Delivery ₹35, Platform fee ₹9",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(ai_resp.status_code, 200)
+        self.assertEqual(ai_resp.json()["routed_to"], "LIVE")
+        self.assertEqual(float(ai_resp.json()["extracted"]["item_base_price"]), 265.0)
+

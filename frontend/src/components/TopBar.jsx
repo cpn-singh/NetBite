@@ -1,4 +1,4 @@
-import { Search, ShoppingBag, MapPin, CreditCard, Crown, X, Leaf } from 'lucide-react';
+import { Search, ShoppingBag, MapPin, CreditCard, Crown, X, Leaf, Sparkles } from 'lucide-react';
 import { cn } from '../utils/cn';
 
 export function TopBar({
@@ -20,6 +20,7 @@ export function TopBar({
   onSelectCategory,
   cartCount,
   onOpenCart,
+  onOpenAISync,
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-white/90 backdrop-blur-md">
@@ -43,19 +44,29 @@ export function TopBar({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onOpenCart}
-              className="relative inline-flex lg:hidden items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-semibold text-zinc-900 shadow-xs hover:border-zinc-300 transition cursor-pointer"
-            >
-              <ShoppingBag className="h-4 w-4 text-emerald-600" />
-              <span>Cart</span>
-              {cartCount > 0 && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-xs font-bold text-white">
-                  {cartCount}
-                </span>
-              )}
-            </button>
+            <div className="flex items-center gap-2 lg:hidden">
+              <button
+                type="button"
+                onClick={onOpenAISync}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                AI Sync
+              </button>
+              <button
+                type="button"
+                onClick={onOpenCart}
+                className="relative inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-semibold text-zinc-900 shadow-xs hover:border-zinc-300 transition cursor-pointer"
+              >
+                <ShoppingBag className="h-4 w-4 text-emerald-600" />
+                <span>Cart</span>
+                {cartCount > 0 && (
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-xs font-bold text-white">
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Search & Locality */}
@@ -141,6 +152,15 @@ export function TopBar({
                 <option value="HDFC">HDFC Card</option>
               </select>
             </div>
+
+            <button
+              type="button"
+              onClick={onOpenAISync}
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+              AI Sync
+            </button>
 
             <button
               type="button"

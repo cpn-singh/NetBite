@@ -41,3 +41,38 @@ export async function compareCart({ items, zomatoGold, swiggyOne, payment, custo
   }
   return res.json();
 }
+
+export async function aiSyncPrice({ dishId, appName, rawText, imageBase64, imageMime }) {
+  const res = await fetch(`${API_BASE}/ai/sync-price/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      dish_id: Number(dishId),
+      app_name: appName,
+      raw_text: rawText || '',
+      image_base64: imageBase64 || '',
+      image_mime: imageMime || 'image/png',
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `AI sync failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function ingestPromo({ appName, rawText }) {
+  const res = await fetch(`${API_BASE}/ingest/promo/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      app_name: appName,
+      raw_text: rawText,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Promo ingest failed (${res.status})`);
+  }
+  return res.json();
+}

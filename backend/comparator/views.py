@@ -9,8 +9,9 @@ from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from comparator.models import AppName, Restaurant
+from comparator.models import AppName, Dish, Restaurant
 from comparator.pricing import CustomCouponInput, evaluate_best_checkout
+from comparator.services.ai_agent import ai_extract_and_upsert_listing
 from comparator.services.ingestion import ingest_promo_text
 from comparator.services.sources import DatabasePriceSource
 
@@ -346,6 +347,48 @@ def ingest_promo(request):
 
     http_status = (
         status.HTTP_201_CREATED
+        if result["routed_to"] == "LIVE"
+        else status.HTTP_202_ACCEPTED
+    )
+    return Response(result, status=http_status)
+
+
+@api_view(["POST"])
+def ai_sync_price(request):
+    data = request.data or {}
+    dish_id = data.get("dish_id")
+    app_name = str(data.get("app_name", "")).strip().upper()
+    raw_text = str(data.get("raw_text", "")).strip()
+    image_base64 = str(data.get("image_base64", "")).strip()
+    image_mime = str(data.get("image_mime", "image/png")).strip()
+
+    if not dish_id or not app_name or (not raw_text and not image_base64):
+        return Response(
+            {"error": "Provide 'dish_id', 'app_name', and either 'raw_text' or 'image_base64'."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        dish = Dish.objects.get(id=int(dish_id))
+    except (Dish.DoesNotExist, TypeError, ValueError):
+        return Response({"error": "Dish not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    try:
+        result = ai_extract_and_upsert_listing(
+            dish=dish,
+            app_name=app_name,
+            raw_text=raw_text,
+            image_base64=image_base64,
+            image_mime=image_mime,
+        )
+    except ValidationError as exc:
+        return Response(
+            {"error": "Validation failed", "details": exc.errors()},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    http_status = (
+        status.HTTP_200_OK
         if result["routed_to"] == "LIVE"
         else status.HTTP_202_ACCEPTED
     )

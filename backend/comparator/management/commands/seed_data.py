@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+from urllib.parse import quote_plus
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
@@ -288,11 +289,20 @@ class Command(BaseCommand):
             )
             dish_count += 1
             for app_name, (base, pkg, deliv, plat, est, mins) in apps.items():
-                slug = d_name.lower().replace(" ", "-")
+                query_str = quote_plus(f"{r_name} {d_name}")
+                if app_name == AppName.ZOMATO:
+                    real_url = f"https://www.zomato.com/ncr/restaurants?q={query_str}"
+                elif app_name == AppName.SWIGGY:
+                    real_url = f"https://www.swiggy.com/search?query={query_str}"
+                elif app_name == AppName.MAGICPIN:
+                    real_url = f"https://magicpin.in/search?q={query_str}"
+                else:
+                    real_url = f"https://www.eatsure.com/search?q={query_str}"
+
                 AppListing.objects.create(
                     dish=dish,
                     app_name=app_name,
-                    deep_link=f"https://{app_name.lower()}.example.com/order/{slug}",
+                    deep_link=real_url,
                     item_base_price=Decimal(base),
                     packaging_charge=Decimal(pkg),
                     delivery_fee=Decimal(deliv),
