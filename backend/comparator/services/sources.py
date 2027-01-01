@@ -127,7 +127,7 @@ class DatabasePriceSource(PriceSource):
             qs = qs.filter(listings__zone__slug=zone_slug.strip())
         elif locality and locality.lower() != "all":
             qs = qs.filter(restaurant__locality__iexact=locality.strip())
-        return list(qs.distinct()[:50])
+        return list(qs.distinct()[:500])
 
     def get_dishes_by_ids(
         self, dish_ids: Iterable[int], zone_slug: str = ""
