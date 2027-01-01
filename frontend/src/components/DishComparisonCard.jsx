@@ -8,7 +8,7 @@ const PRECISION_BADGE = {
     cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   },
   outlet_direct: {
-    label: 'Direct Outlet',
+    label: 'Direct Outlet · Scroll to Dish',
     cls: 'bg-sky-50 text-sky-700 border-sky-200',
   },
   city_portal: {

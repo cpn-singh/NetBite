@@ -48,9 +48,10 @@ class DatabasePriceSource(PriceSource):
             AppListing.objects.values_list("base_delivery_fee", flat=True).first()
             LocationZone.objects.values_list("slug", flat=True).first()
             has_data = Restaurant.objects.exists()
-            missing_seed_images = Dish.objects.filter(
-                name="McSpicy Chicken Burger", image_url=""
-            ).exists()
+            missing_seed_images = (
+                Dish.objects.filter(name="McSpicy Chicken Burger", image_url="").exists()
+                or Dish.objects.filter(name="Gulab Jamun (2 Pcs)", image_url__icontains="1666190094552").exists()
+            )
             missing_listing_zones = AppListing.objects.filter(
                 dish__name="McSpicy Chicken Burger", zone__isnull=True
             ).exists()
@@ -59,7 +60,15 @@ class DatabasePriceSource(PriceSource):
                 or AppListing.objects.filter(deep_link__icontains="zomato.com/ncr/restaurants").exists()
                 or AppListing.objects.filter(deep_link__icontains="magicpin.in/search").exists()
             )
-            if has_data and not missing_seed_images and not missing_listing_zones and not has_old_links:
+            missing_original_seed = (
+                Dish.objects.filter(name="McSpicy Chicken Burger").exists()
+                and (
+                    not Dish.objects.filter(name="Chole Bhature").exists()
+                    or LocationZone.objects.count() < 36
+                    or Restaurant.objects.filter(name="Punjabi Angithi").exists()
+                )
+            )
+            if has_data and not missing_seed_images and not missing_listing_zones and not missing_original_seed and not has_old_links:
                 cls._db_ready = True
                 return
         except Exception:
@@ -72,9 +81,18 @@ class DatabasePriceSource(PriceSource):
             not Restaurant.objects.exists()
             or not LocationZone.objects.exists()
             or Dish.objects.filter(name="McSpicy Chicken Burger", image_url="").exists()
+            or Dish.objects.filter(name="Gulab Jamun (2 Pcs)", image_url__icontains="1666190094552").exists()
             or AppListing.objects.filter(
                 dish__name="McSpicy Chicken Burger", zone__isnull=True
             ).exists()
+            or (
+                Dish.objects.filter(name="McSpicy Chicken Burger").exists()
+                and (
+                    not Dish.objects.filter(name="Chole Bhature").exists()
+                    or LocationZone.objects.count() < 36
+                    or Restaurant.objects.filter(name="Punjabi Angithi").exists()
+                )
+            )
             or AppListing.objects.filter(deep_link__icontains="example.com").exists()
             or AppListing.objects.filter(deep_link__icontains="zomato.com/ncr/restaurants").exists()
             or AppListing.objects.filter(deep_link__icontains="magicpin.in/search").exists()
@@ -109,7 +127,7 @@ class DatabasePriceSource(PriceSource):
             qs = qs.filter(listings__zone__slug=zone_slug.strip())
         elif locality and locality.lower() != "all":
             qs = qs.filter(restaurant__locality__iexact=locality.strip())
-        return list(qs.distinct()[:25])
+        return list(qs.distinct()[:50])
 
     def get_dishes_by_ids(
         self, dish_ids: Iterable[int], zone_slug: str = ""

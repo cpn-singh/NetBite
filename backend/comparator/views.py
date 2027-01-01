@@ -17,7 +17,7 @@ from comparator.services.ai_agent import (
 )
 from comparator.services.auto_sync import run_auto_discovery_sync
 from comparator.services.browser_worker import enqueue_browser_lookup, get_browser_job
-from comparator.services.geo import find_nearest_zone
+from comparator.services.geo import find_nearest_zone_with_distance, haversine_km
 from comparator.services.link_resolver import resolve_listing_url
 from comparator.services.ingestion import ingest_promo_text
 from comparator.services.sources import DatabasePriceSource
@@ -41,10 +41,15 @@ def _membership_for_app(app_name: str, zomato_gold: bool, swiggy_one: bool) -> b
     return False
 
 
-def _serialize_zone(zone: LocationZone | None, oldest_sync=None) -> dict | None:
+def _serialize_zone(
+    zone: LocationZone | None,
+    oldest_sync=None,
+    distance_km: float | None = None,
+    detected_coords: dict | None = None,
+) -> dict | None:
     if zone is None:
         return None
-    return {
+    payload = {
         "slug": zone.slug,
         "name": zone.name,
         "city": zone.city,
@@ -54,25 +59,52 @@ def _serialize_zone(zone: LocationZone | None, oldest_sync=None) -> dict | None:
         "zomato_city_slug": zone.zomato_city_slug,
         "oldest_last_synced": oldest_sync.isoformat() if oldest_sync else None,
     }
+    if distance_km is not None:
+        payload["distance_km"] = distance_km
+    if detected_coords is not None:
+        payload["detected_coords"] = detected_coords
+    return payload
 
 
-def _resolve_active_zone(zone_slug: str = "", lat_raw=None, lng_raw=None) -> LocationZone | None:
+def _resolve_active_zone(
+    zone_slug: str = "", lat_raw=None, lng_raw=None
+) -> tuple[LocationZone | None, float | None, dict | None]:
     if lat_raw is not None and lng_raw is not None:
         try:
-            return find_nearest_zone(float(lat_raw), float(lng_raw))
+            lat_f = float(lat_raw)
+            lng_f = float(lng_raw)
+            zone, dist_km = find_nearest_zone_with_distance(lat_f, lng_f)
+            return zone, dist_km, {"lat": lat_f, "lng": lng_f}
         except (TypeError, ValueError):
             pass
     if zone_slug and zone_slug.lower() != "all":
-        return LocationZone.objects.filter(slug=zone_slug.strip()).first()
+        return LocationZone.objects.filter(slug=zone_slug.strip()).first(), None, None
     if not zone_slug:
-        return LocationZone.objects.first()
-    return None
+        return LocationZone.objects.first(), None, None
+    return None, None, None
 
 
 @api_view(["GET"])
 def list_locations(request):
     price_source._ensure_db_ready()
-    zones = [_serialize_zone(z) for z in LocationZone.objects.all()]
+    lat_raw = request.query_params.get("lat")
+    lng_raw = request.query_params.get("lng") or request.query_params.get("lon")
+    all_zones = list(LocationZone.objects.all())
+
+    if lat_raw is not None and lng_raw is not None:
+        try:
+            lat_f, lng_f = float(lat_raw), float(lng_raw)
+            with_dist = [
+                (z, round(haversine_km(lat_f, lng_f, float(z.latitude), float(z.longitude)), 2))
+                for z in all_zones
+            ]
+            with_dist.sort(key=lambda item: item[1])
+            zones = [_serialize_zone(z, distance_km=d) for z, d in with_dist]
+            return Response({"count": len(zones), "locations": zones})
+        except (TypeError, ValueError):
+            pass
+
+    zones = [_serialize_zone(z) for z in all_zones]
     return Response({"count": len(zones), "locations": zones})
 
 
@@ -100,7 +132,9 @@ def _compare_dishes_impl(request):
     if payment_tag in {"ANY", "ALL", "NONE"}:
         payment_tag = ""
 
-    active_zone = _resolve_active_zone(zone_slug=zone_slug, lat_raw=lat_raw, lng_raw=lng_raw)
+    active_zone, distance_km, detected_coords = _resolve_active_zone(
+        zone_slug=zone_slug, lat_raw=lat_raw, lng_raw=lng_raw
+    )
     effective_zone_slug = active_zone.slug if active_zone else (zone_slug or "")
 
     dishes = price_source.search_dishes(
@@ -190,14 +224,30 @@ def _compare_dishes_impl(request):
         .distinct()
         .order_by("locality")
     )
-    zones = [_serialize_zone(z) for z in LocationZone.objects.all()]
+    all_zones = list(LocationZone.objects.all())
+    if detected_coords is not None:
+        lat_f = detected_coords["lat"]
+        lng_f = detected_coords["lng"]
+        with_dist = [
+            (z, round(haversine_km(lat_f, lng_f, float(z.latitude), float(z.longitude)), 2))
+            for z in all_zones
+        ]
+        with_dist.sort(key=lambda item: item[1])
+        zones = [_serialize_zone(z, distance_km=d) for z, d in with_dist]
+    else:
+        zones = [_serialize_zone(z) for z in all_zones]
 
     return Response(
         {
             "count": len(results),
             "localities": localities,
             "zones": zones,
-            "active_zone": _serialize_zone(active_zone, oldest_sync=oldest_sync),
+            "active_zone": _serialize_zone(
+                active_zone,
+                oldest_sync=oldest_sync,
+                distance_km=distance_km,
+                detected_coords=detected_coords,
+            ),
             "filters": {
                 "q": query,
                 "locality": locality or "All",
@@ -276,7 +326,9 @@ def compare_cart(request):
     zone_slug = str(data.get("zone", "")).strip()
     lat_raw = data.get("lat")
     lng_raw = data.get("lng") if data.get("lng") is not None else data.get("lon")
-    active_zone = _resolve_active_zone(zone_slug=zone_slug, lat_raw=lat_raw, lng_raw=lng_raw)
+    active_zone, distance_km, detected_coords = _resolve_active_zone(
+        zone_slug=zone_slug, lat_raw=lat_raw, lng_raw=lng_raw
+    )
     effective_zone_slug = active_zone.slug if active_zone else (zone_slug or "")
 
     dishes = price_source.get_dishes_by_ids(
@@ -396,7 +448,9 @@ def compare_cart(request):
 
     return Response(
         {
-            "active_zone": _serialize_zone(active_zone),
+            "active_zone": _serialize_zone(
+                active_zone, distance_km=distance_km, detected_coords=detected_coords
+            ),
             "item_count": sum(qty_by_dish.values()),
             "items": [
                 {

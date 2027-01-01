@@ -1,0 +1,36 @@
+{
+  "zone_slug": "delhi-maujpur-shahdara",
+  "listings": [
+    {
+      "dish_name": "McSpicy Chicken Burger",
+      "app_name": "ZOMATO",
+      "item_base_price": "215.00",
+      "packaging_charge": "18.00",
+      "base_delivery_fee": "39.00",
+      "delivery_fee": "39.00",
+      "platform_fee": "8.00",
+      "is_estimated": false
+    },
+    {
+      "dish_name": "McSpicy Chicken Burger",
+      "app_name": "SWIGGY",
+      "item_base_price": "209.00",
+      "packaging_charge": "15.00",
+      "base_delivery_fee": "35.00",
+      "delivery_fee": "35.00",
+      "platform_fee": "7.00",
+      "is_estimated": false
+    }
+  ],
+  "coupons": [
+    {
+      "app_name": "ZOMATO",
+      "code": "SHAHDARA75",
+      "description": "Flat ₹75 OFF in Shahdara / Maujpur above ₹199",
+      "scope": "PLATFORM",
+      "discount_type": "FLAT",
+      "discount_value": "75.00",
+      "min_order_value": "199.00"
+    }
+  ]
+}

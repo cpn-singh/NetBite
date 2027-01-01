@@ -26,18 +26,20 @@ class DishAdmin(admin.ModelAdmin):
 class AppListingAdmin(admin.ModelAdmin):
     list_display = (
         "dish",
+        "zone",
         "app_name",
         "item_base_price",
         "packaging_charge",
         "delivery_fee",
         "platform_fee",
+        "is_url_verified",
         "in_stock",
         "is_estimated",
-        "confidence_score",
         "last_synced",
     )
-    list_filter = ("app_name", "in_stock", "is_estimated")
-    search_fields = ("dish__name", "dish__restaurant__name")
+    list_filter = ("app_name", "zone", "is_url_verified", "in_stock", "is_estimated")
+    list_editable = ("item_base_price", "delivery_fee", "is_url_verified")
+    search_fields = ("dish__name", "dish__restaurant__name", "outlet_order_url")
 
 
 @admin.register(Coupon)
@@ -45,6 +47,7 @@ class CouponAdmin(admin.ModelAdmin):
     list_display = (
         "code",
         "app_name",
+        "zone",
         "scope",
         "discount_type",
         "discount_value",
@@ -54,7 +57,7 @@ class CouponAdmin(admin.ModelAdmin):
         "payment_tag",
         "is_active",
     )
-    list_filter = ("app_name", "scope", "discount_type", "requires_membership", "is_active")
+    list_filter = ("app_name", "zone", "scope", "discount_type", "requires_membership", "is_active")
     search_fields = ("code", "description")
 
 

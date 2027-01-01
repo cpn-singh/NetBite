@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import quote, quote_plus, urlparse
 
 from comparator.models import AppListing, AppName, Dish, Restaurant
 
@@ -61,10 +61,12 @@ def resolve_listing_url(
         if (
             outlet_url
             and listing.is_url_verified
-            and validate_zomato_outlet_url(outlet_url)
+            and outlet_url.startswith("https://www.zomato.com/")
         ):
+            base_url = outlet_url.split("#", 1)[0]
+            text_fragment = quote(dish.name.strip(), safe="")
             return {
-                "url": outlet_url,
+                "url": f"{base_url}#:~:text={text_fragment}" if text_fragment else base_url,
                 "link_precision": "outlet_direct",
                 "copy_query": copy_query,
             }

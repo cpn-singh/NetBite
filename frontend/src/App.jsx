@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, MapPin } from 'lucide-react';
 import { fetchComparisons, fetchLocations } from './api/client';
 import { TopBar } from './components/TopBar';
@@ -12,6 +12,7 @@ export function App() {
   );
   const [zones, setZones] = useState([]);
   const [activeZone, setActiveZone] = useState(null);
+  const [customLocationLabel, setCustomLocationLabel] = useState('');
   const [coords, setCoords] = useState(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [zomatoGold, setZomatoGold] = useState(false);
@@ -25,25 +26,92 @@ export function App() {
   const [error, setError] = useState('');
 
   const [cartItems, setCartItems] = useState([]);
+  const skipNextFetchRef = useRef(false);
   const [cartOpen, setCartOpen] = useState(false);
 
+  const detectLocationWithFallback = (onSuccess, onFailure) => {
+    const fallbackToIp = () => {
+      fetch('https://ipwho.is/')
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((geo) => {
+          if (geo && geo.success !== false && geo.latitude != null && geo.longitude != null) {
+            onSuccess(Number(geo.latitude), Number(geo.longitude));
+          } else {
+            onFailure('Unable to detect location automatically. Please select your zone.');
+          }
+        })
+        .catch(() => {
+          onFailure('Unable to detect location automatically. Please select your zone.');
+        });
+    };
+
+    if (!navigator.geolocation) {
+      fallbackToIp();
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        onSuccess(
+          Number(pos.coords.latitude.toFixed(6)),
+          Number(pos.coords.longitude.toFixed(6))
+        );
+      },
+      () => {
+        // Retry with network/Wi-Fi accuracy (desktops/laptops often fail high-accuracy GPS)
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            onSuccess(
+              Number(pos.coords.latitude.toFixed(6)),
+              Number(pos.coords.longitude.toFixed(6))
+            );
+          },
+          () => {
+            fallbackToIp();
+          },
+          { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 }
+        );
+      },
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 }
+    );
+  };
+
   useEffect(() => {
+    const savedZone = localStorage.getItem('netbite_zone');
+
     fetchLocations()
       .then((data) => {
         const list = data.locations || [];
         setZones(list);
-        setSelectedZone((prev) => {
-          if (prev && list.some((z) => z.slug === prev)) return prev;
-          const first = list[0]?.slug || '';
-          if (first) localStorage.setItem('netbite_zone', first);
-          return first;
-        });
+        if (savedZone && list.some((z) => z.slug === savedZone)) {
+          setSelectedZone(savedZone);
+          return;
+        }
+        const first = list[0]?.slug || '';
+        if (first) {
+          setSelectedZone(first);
+        }
+        setGpsLoading(true);
+        detectLocationWithFallback(
+          (lat, lng) => {
+            setCoords({ lat, lng });
+            setGpsLoading(false);
+          },
+          () => {
+            setGpsLoading(false);
+          }
+        );
       })
-      .catch(() => {});
+      .catch(() => {
+        // Fallback: compare endpoint also returns zones and active_zone
+      });
   }, []);
 
   useEffect(() => {
-    if (!selectedZone && !coords) return;
+    if (skipNextFetchRef.current) {
+      skipNextFetchRef.current = false;
+      return;
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
@@ -55,10 +123,13 @@ export function App() {
             setZones(data.zones);
           }
           setActiveZone(data.active_zone || null);
-          if (coords && data.active_zone?.slug) {
+          if (data.active_zone?.slug && (!selectedZone || coords)) {
+            if (coords) {
+              skipNextFetchRef.current = true;
+              setCoords(null);
+            }
             setSelectedZone(data.active_zone.slug);
             localStorage.setItem('netbite_zone', data.active_zone.slug);
-            setCoords(null);
           }
         })
         .catch((err) => {
@@ -77,30 +148,29 @@ export function App() {
 
   const handleZoneChange = (nextZone) => {
     setCoords(null);
+    setCustomLocationLabel('');
     setSelectedZone(nextZone);
     localStorage.setItem('netbite_zone', nextZone);
   };
 
+  const handleSelectCoords = (lat, lng, label) => {
+    setCustomLocationLabel(label || '');
+    setCoords({ lat, lng });
+  };
+
   const handleDetectGps = () => {
-    if (!navigator.geolocation) {
-      setError('Geolocation is not supported by your browser.');
-      return;
-    }
+    setCustomLocationLabel('');
     setGpsLoading(true);
     setError('');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCoords({
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-        });
+    detectLocationWithFallback(
+      (lat, lng) => {
+        setCoords({ lat, lng });
         setGpsLoading(false);
       },
-      () => {
-        setError('Unable to access GPS location. Please select a zone manually.');
+      (msg) => {
+        setError(msg);
         setGpsLoading(false);
-      },
-      { timeout: 8000 }
+      }
     );
   };
 
@@ -157,8 +227,11 @@ export function App() {
         query={query}
         onQueryChange={setQuery}
         selectedZone={selectedZone}
+        activeZone={activeZone}
+        customLocationLabel={customLocationLabel}
         zones={zones}
         onZoneChange={handleZoneChange}
+        onSelectCoords={handleSelectCoords}
         onDetectGps={handleDetectGps}
         gpsLoading={gpsLoading}
         zomatoGold={zomatoGold}
@@ -184,6 +257,11 @@ export function App() {
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
                 <MapPin className="h-3.5 w-3.5 text-emerald-600" />
                 Prices matched for: {activeZone.name} ({activeZone.pincode})
+                {activeZone.distance_km != null && (
+                  <span className="font-semibold text-emerald-700">
+                    · {activeZone.distance_km} km from GPS
+                  </span>
+                )}
                 {activeZone.oldest_last_synced && (
                   <span className="font-medium text-emerald-700/80">
                     · Oldest sync {new Date(activeZone.oldest_last_synced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -197,10 +275,10 @@ export function App() {
             </p>
           </div>
 
-          {loading && (
+          {(loading || gpsLoading) && (
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-500">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
-              Updating zone prices...
+              {gpsLoading ? 'Auto-detecting location...' : 'Updating zone prices...'}
             </span>
           )}
         </div>

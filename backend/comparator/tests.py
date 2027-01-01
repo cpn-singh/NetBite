@@ -242,7 +242,10 @@ class ApiEndpointTests(TestCase):
         z_listing.save()
         res_verified = resolve_listing_url(z_listing, self.rest, self.dish)
         self.assertEqual(res_verified["link_precision"], "outlet_direct")
-        self.assertEqual(res_verified["url"], "https://www.zomato.com/ncr/test-kitchen-cp/order")
+        self.assertEqual(
+            res_verified["url"],
+            "https://www.zomato.com/ncr/test-kitchen-cp/order#:~:text=Paneer%20Tikka",
+        )
 
     def test_location_zone_and_gps_matching(self):
         from comparator.models import AppListing, LocationZone
@@ -356,4 +359,21 @@ class ApiEndpointTests(TestCase):
         self.assertEqual(verified_res["routed_to"], "LIVE")
         self.assertTrue(verified_res["is_url_verified"])
         self.assertEqual(verified_res["coupon_result"]["routed_to"], "LIVE")
+
+    def test_price_source_adapter_local_snapshot(self):
+        from comparator.models import LocationZone
+        from comparator.services.price_adapter import PriceSourceAdapter
+
+        zone = LocationZone.objects.create(
+            slug="delhi-maujpur-shahdara",
+            name="Maujpur, Shahdara",
+            city="New Delhi",
+            pincode="110053",
+            latitude=Decimal("28.691400"),
+            longitude=Decimal("77.278800"),
+            zomato_city_slug="ncr",
+        )
+        payload = PriceSourceAdapter.fetch(zone)
+        self.assertEqual(payload["zone_slug"], "delhi-maujpur-shahdara")
+        self.assertGreaterEqual(len(payload["listings"]), 1)
 
