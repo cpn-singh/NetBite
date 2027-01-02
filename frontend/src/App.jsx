@@ -259,7 +259,7 @@ export function App() {
                 Prices matched for: {activeZone.name} ({activeZone.pincode})
                 {activeZone.distance_km != null && (
                   <span className="font-semibold text-emerald-700">
-                    · {activeZone.distance_km} km from GPS
+                    · {activeZone.distance_km} km (5 km radius)
                   </span>
                 )}
                 {activeZone.oldest_last_synced && (
@@ -282,6 +282,37 @@ export function App() {
             </span>
           )}
         </div>
+
+        {/* 5 km Delivery Radius & Extra Charge Note Section */}
+        {activeZone?.delivery_radius_info?.note && (
+          <div
+            className={`mb-5 rounded-2xl border px-4 py-3 text-xs sm:text-sm ${
+              activeZone.delivery_radius_info.within_radius
+                ? 'border-emerald-200 bg-emerald-50/90 text-emerald-900'
+                : 'border-amber-300 bg-amber-50 text-amber-950'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-bold">
+                {activeZone.delivery_radius_info.within_radius
+                  ? 'Delivery Radius Note · Within 5 km'
+                  : `Extra Delivery Charge Note · +₹${activeZone.delivery_radius_info.extra_delivery_fee} (+₹${activeZone.delivery_radius_info.extra_delivery_gst} GST)`}
+              </p>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  activeZone.delivery_radius_info.within_radius
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-amber-200 text-amber-900'
+                }`}
+              >
+                {activeZone.delivery_radius_info.distance_km} km / 5 km standard
+              </span>
+            </div>
+            <p className="mt-1 leading-relaxed opacity-90">
+              {activeZone.delivery_radius_info.note}
+            </p>
+          </div>
+        )}
 
         {error && (
           <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-700">

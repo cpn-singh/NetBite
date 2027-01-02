@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
+import math
 
 from django.utils import timezone
 from pydantic import ValidationError
@@ -41,11 +42,81 @@ def _membership_for_app(app_name: str, zomato_gold: bool, swiggy_one: bool) -> b
     return False
 
 
+STANDARD_RADIUS_KM = 5.0
+EXTRA_FEE_PER_KM = Decimal("10.00")
+MAX_EXTRA_DELIVERY_FEE = Decimal("150.00")
+
+
+def _compute_radius_surcharge(
+    distance_km: float | None, zone_name: str = ""
+) -> dict:
+    """
+    Deterministic 5 km standard delivery radius calculator.
+    Beyond 5 km, adds ₹10/extra km (rounded up, capped at ₹150) plus 18% GST note.
+    """
+    if distance_km is None:
+        return {
+            "radius_km": STANDARD_RADIUS_KM,
+            "distance_km": None,
+            "within_radius": True,
+            "extra_km": 0,
+            "rate_per_km": float(EXTRA_FEE_PER_KM),
+            "extra_delivery_fee": Decimal("0.00"),
+            "extra_delivery_gst": Decimal("0.00"),
+            "capped": False,
+            "note": "",
+        }
+
+    zlabel = zone_name or "nearest zone"
+    if distance_km <= STANDARD_RADIUS_KM:
+        return {
+            "radius_km": STANDARD_RADIUS_KM,
+            "distance_km": round(distance_km, 2),
+            "within_radius": True,
+            "extra_km": 0,
+            "rate_per_km": float(EXTRA_FEE_PER_KM),
+            "extra_delivery_fee": Decimal("0.00"),
+            "extra_delivery_gst": Decimal("0.00"),
+            "capped": False,
+            "note": (
+                f"Detected location is {distance_km:.2f} km from {zlabel} "
+                f"(within the 5 km standard delivery radius). No extra distance charge applies."
+            ),
+        }
+
+    extra_km = math.ceil(distance_km - STANDARD_RADIUS_KM)
+    raw_fee = Decimal(extra_km) * EXTRA_FEE_PER_KM
+    capped = raw_fee > MAX_EXTRA_DELIVERY_FEE
+    extra_fee = min(raw_fee, MAX_EXTRA_DELIVERY_FEE)
+    extra_gst = (extra_fee * Decimal("0.18")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    cap_txt = " (capped at ₹150 max)" if capped else ""
+    note = (
+        f"Detected location is {distance_km:.2f} km from {zlabel} "
+        f"({extra_km} km beyond the 5 km standard radius). "
+        f"Extra delivery charge: {extra_km} km × ₹10/km = +₹{extra_fee:.0f}{cap_txt} "
+        f"+ 18% GST (+₹{extra_gst:.2f}), already included in the final totals below."
+    )
+    return {
+        "radius_km": STANDARD_RADIUS_KM,
+        "distance_km": round(distance_km, 2),
+        "within_radius": False,
+        "extra_km": extra_km,
+        "rate_per_km": float(EXTRA_FEE_PER_KM),
+        "extra_delivery_fee": extra_fee,
+        "extra_delivery_gst": extra_gst,
+        "capped": capped,
+        "note": note,
+    }
+
+
 def _serialize_zone(
     zone: LocationZone | None,
     oldest_sync=None,
     distance_km: float | None = None,
     detected_coords: dict | None = None,
+    radius_info: dict | None = None,
 ) -> dict | None:
     if zone is None:
         return None
@@ -63,6 +134,12 @@ def _serialize_zone(
         payload["distance_km"] = distance_km
     if detected_coords is not None:
         payload["detected_coords"] = detected_coords
+    if radius_info is not None:
+        payload["delivery_radius_info"] = {
+            **radius_info,
+            "extra_delivery_fee": float(radius_info["extra_delivery_fee"]),
+            "extra_delivery_gst": float(radius_info["extra_delivery_gst"]),
+        }
     return payload
 
 
@@ -135,6 +212,11 @@ def _compare_dishes_impl(request):
     active_zone, distance_km, detected_coords = _resolve_active_zone(
         zone_slug=zone_slug, lat_raw=lat_raw, lng_raw=lng_raw
     )
+    radius_info = _compute_radius_surcharge(
+        distance_km=distance_km,
+        zone_name=active_zone.name if active_zone else "",
+    )
+    extra_delivery_fee = radius_info["extra_delivery_fee"]
     effective_zone_slug = active_zone.slug if active_zone else (zone_slug or "")
 
     dishes = price_source.search_dishes(
@@ -160,7 +242,7 @@ def _compare_dishes_impl(request):
             bill = evaluate_best_checkout(
                 item_total=listing.item_base_price,
                 packaging=listing.packaging_charge,
-                delivery_fee=listing.delivery_fee,
+                delivery_fee=listing.delivery_fee + extra_delivery_fee,
                 platform_fee=listing.platform_fee,
                 coupons=coupons_by_app.get(listing.app_name, []),
                 has_membership=has_mem,
@@ -181,6 +263,8 @@ def _compare_dishes_impl(request):
                     "action_url": resolved_link["url"],
                     "link_precision": resolved_link["link_precision"],
                     "copy_query": resolved_link["copy_query"],
+                    "extra_delivery_fee": float(extra_delivery_fee),
+                    "within_5km_radius": radius_info["within_radius"],
                     "is_estimated": listing.is_estimated,
                     "confidence_score": listing.confidence_score,
                     "last_synced": listing.last_synced.isoformat(),
@@ -247,7 +331,13 @@ def _compare_dishes_impl(request):
                 oldest_sync=oldest_sync,
                 distance_km=distance_km,
                 detected_coords=detected_coords,
+                radius_info=radius_info,
             ),
+            "delivery_radius_info": {
+                **radius_info,
+                "extra_delivery_fee": float(radius_info["extra_delivery_fee"]),
+                "extra_delivery_gst": float(radius_info["extra_delivery_gst"]),
+            },
             "filters": {
                 "q": query,
                 "locality": locality or "All",
