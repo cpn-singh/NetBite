@@ -253,7 +253,9 @@ export function TopBar({
 
                   <div>
                     <p className="px-4 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      Delivery Zones ({filteredZones.length})
+                      {zones.some((z) => z.distance_km != null)
+                        ? `Nearest Outlets & Zones (${filteredZones.length})`
+                        : `Delivery Zones (${filteredZones.length})`}
                     </p>
                     {filteredZones.map((z) => (
                       <button
