@@ -303,6 +303,15 @@ def _compare_dishes_impl(request):
             }
         )
 
+    # Prioritize full multi-app comparisons (all 3: Zomato, Swiggy, Magicpin) first
+    results.sort(
+        key=lambda item: (
+            -len(item["apps"]),
+            -item["max_savings"],
+            item["dish_name"].lower(),
+        )
+    )
+
     localities = list(
         Restaurant.objects.values_list("locality", flat=True)
         .distinct()

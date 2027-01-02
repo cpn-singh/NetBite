@@ -144,8 +144,19 @@ export function DishComparisonCard({ dish, onAddToCart }) {
         </div>
       </div>
 
-      {/* 4-Column Receipt Cards Grid */}
-      <div className="grid grid-cols-1 gap-3 p-3 sm:p-4 sm:grid-cols-2 xl:grid-cols-4 bg-stone-50/40">
+      {/* Responsive App Comparison Cards Grid (keeps Zomato, Swiggy & Magicpin side-by-side) */}
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-3 p-3 sm:p-4 bg-stone-50/40',
+          dish.apps.length >= 4
+            ? 'sm:grid-cols-2 xl:grid-cols-4'
+            : dish.apps.length === 3
+              ? 'sm:grid-cols-2 lg:grid-cols-3'
+              : dish.apps.length === 2
+                ? 'sm:grid-cols-2'
+                : 'grid-cols-1'
+        )}
+      >
         {dish.apps.map((app) => {
           const theme = APP_THEME[app.app_name] || {
             pill: 'bg-stone-100 text-zinc-700 border-stone-200',
