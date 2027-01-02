@@ -575,6 +575,8 @@ class Command(BaseCommand):
                 is_noida = zone_obj.zomato_city_slug == "noida"
                 z_map = zone_deltas.get(z_slug, default_zone_deltas)
                 for app_name, (base, pkg, deliv, plat, est, mins) in apps.items():
+                    if app_name == AppName.EATSURE:
+                        continue
                     d_base, d_pkg, d_deliv, d_plat = z_map[app_name]
                     final_base = max(Decimal("49.00"), Decimal(base) + d_base)
                     final_pkg = max(Decimal("0.00"), Decimal(pkg) + d_pkg)
@@ -748,35 +750,6 @@ class Command(BaseCommand):
                 discount_value=Decimal("45"),
                 min_order_value=Decimal("149"),
                 payment_tag="UPI",
-            ),
-            # EatSure
-            dict(
-                app_name=AppName.EATSURE,
-                code="SURE100",
-                description="Flat ₹100 OFF on orders above ₹299",
-                scope=CouponScope.PLATFORM,
-                discount_type=DiscountType.FLAT,
-                discount_value=Decimal("100"),
-                min_order_value=Decimal("299"),
-            ),
-            dict(
-                app_name=AppName.EATSURE,
-                code="EATSURE40",
-                description="40% OFF up to ₹120 on orders above ₹249",
-                scope=CouponScope.PLATFORM,
-                discount_type=DiscountType.PERCENT,
-                discount_value=Decimal("40"),
-                max_discount_cap=Decimal("120"),
-                min_order_value=Decimal("249"),
-            ),
-            dict(
-                app_name=AppName.EATSURE,
-                code="FREEDEL",
-                description="Free Delivery on EatSure orders above ₹149",
-                scope=CouponScope.PLATFORM,
-                discount_type=DiscountType.FREE_DELIVERY,
-                discount_value=Decimal("0"),
-                min_order_value=Decimal("149"),
             ),
             # Zone-specific coupons
             dict(
