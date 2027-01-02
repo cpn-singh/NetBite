@@ -105,13 +105,36 @@ class DatabasePriceSource(PriceSource):
         run_auto_discovery_sync(force=False)
         cls._db_ready = True
 
+    _PAN_INDIA_PREFIXES = (
+        "ap-", "ar-", "as-", "br-", "cg-", "ga-", "gj-", "hr-", "hp-", "jh-",
+        "ka-", "kl-", "mp-", "mh-", "mn-", "ml-", "mz-", "nl-", "od-", "pb-",
+        "rj-", "sk-", "tn-", "tr-", "up-", "uk-", "wb-", "ut-",
+    )
+
+    def _effective_zone_slug(self, zone_slug: str) -> str:
+        """
+        Use the requested zone if it has explicit AppListing rows; otherwise,
+        for Pan-India state/UT zones without local overrides yet, fall back to
+        canonical 'delhi-cp' pricing while keeping active_zone & Zomato
+        city-portal links mapped to the user's real state/city.
+        """
+        if not zone_slug or zone_slug.lower() == "all":
+            return zone_slug
+        clean = zone_slug.strip()
+        if AppListing.objects.filter(zone__slug=clean).exists():
+            return clean
+        if clean.startswith(self._PAN_INDIA_PREFIXES) and LocationZone.objects.filter(slug="delhi-cp").exists():
+            return "delhi-cp"
+        return clean
+
     def search_dishes(
         self, query: str = "", locality: str = "", zone_slug: str = ""
     ) -> list[Dish]:
         self._ensure_db_ready()
+        eff_zone = self._effective_zone_slug(zone_slug)
         listing_qs = AppListing.objects.select_related("zone").order_by("app_name")
-        if zone_slug and zone_slug.lower() != "all":
-            listing_qs = listing_qs.filter(zone__slug=zone_slug.strip())
+        if eff_zone and eff_zone.lower() != "all":
+            listing_qs = listing_qs.filter(zone__slug=eff_zone.strip())
 
         qs = Dish.objects.select_related("restaurant", "restaurant__zone").prefetch_related(
             Prefetch("listings", queryset=listing_qs)
@@ -123,8 +146,8 @@ class DatabasePriceSource(PriceSource):
                 | Q(category__icontains=q_clean)
                 | Q(restaurant__name__icontains=q_clean)
             )
-        if zone_slug and zone_slug.lower() != "all":
-            qs = qs.filter(listings__zone__slug=zone_slug.strip())
+        if eff_zone and eff_zone.lower() != "all":
+            qs = qs.filter(listings__zone__slug=eff_zone.strip())
         elif locality and locality.lower() != "all":
             qs = qs.filter(restaurant__locality__iexact=locality.strip())
         return list(qs.distinct()[:2000])
@@ -136,9 +159,10 @@ class DatabasePriceSource(PriceSource):
         ids = list(dish_ids)
         if not ids:
             return []
+        eff_zone = self._effective_zone_slug(zone_slug)
         listing_qs = AppListing.objects.select_related("zone").order_by("app_name")
-        if zone_slug and zone_slug.lower() != "all":
-            listing_qs = listing_qs.filter(zone__slug=zone_slug.strip())
+        if eff_zone and eff_zone.lower() != "all":
+            listing_qs = listing_qs.filter(zone__slug=eff_zone.strip())
         return list(
             Dish.objects.filter(id__in=ids)
             .select_related("restaurant", "restaurant__zone")

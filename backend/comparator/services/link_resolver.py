@@ -56,10 +56,17 @@ def resolve_listing_url(
             "copy_query": copy_query,
         }
 
+    is_same_zone = (
+        active_zone is None
+        or getattr(listing, "zone_id", None) is None
+        or listing.zone_id == active_zone.id
+    )
+
     if app_name == AppName.ZOMATO:
         outlet_url = (listing.outlet_order_url or "").strip()
         if (
-            outlet_url
+            is_same_zone
+            and outlet_url
             and listing.is_url_verified
             and outlet_url.startswith("https://www.zomato.com/")
         ):
@@ -70,9 +77,9 @@ def resolve_listing_url(
                 "link_precision": "outlet_direct",
                 "copy_query": copy_query,
             }
-        portal = (listing.city_portal_url or "").strip() or (
-            f"https://www.zomato.com/{zomato_slug}/order-food-online"
-        )
+        portal = (
+            (listing.city_portal_url or "").strip() if is_same_zone else ""
+        ) or f"https://www.zomato.com/{zomato_slug}/order-food-online"
         return {
             "url": portal,
             "link_precision": "city_portal",
@@ -81,13 +88,15 @@ def resolve_listing_url(
 
     if app_name == AppName.MAGICPIN:
         outlet_url = (listing.outlet_order_url or "").strip()
-        if outlet_url and listing.is_url_verified:
+        if is_same_zone and outlet_url and listing.is_url_verified:
             return {
                 "url": outlet_url,
                 "link_precision": "outlet_direct",
                 "copy_query": copy_query,
             }
-        portal = (listing.city_portal_url or "").strip() or (
+        portal = (
+            (listing.city_portal_url or "").strip() if is_same_zone else ""
+        ) or (
             "https://magicpin.in/Noida/food-delivery/"
             if is_noida
             else "https://magicpin.in/New-Delhi/food-delivery/"

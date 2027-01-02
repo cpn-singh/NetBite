@@ -86,7 +86,6 @@ class Command(BaseCommand):
         restaurants_data = [
             ("McDonald's", "Connaught Place", "Delhi NCR", 28.6315, 77.2167, "delhi-cp"),
             ("Domino's Pizza", "Sector 62 Noida", "Noida", 28.6279, 77.3649, "noida-sec-62"),
-            ("Starbucks", "Connaught Place", "Delhi NCR", 28.6315, 77.2167, "delhi-cp"),
             ("KFC", "Saket", "Delhi NCR", 28.5245, 77.2066, "delhi-saket"),
             ("Subway", "Sector 62 Noida", "Noida", 28.6279, 77.3649, "noida-sec-62"),
             ("Burger King", "Saket", "Delhi NCR", 28.5245, 77.2066, "delhi-saket"),
@@ -223,39 +222,6 @@ class Command(BaseCommand):
                     AppName.ZOMATO: ("139.00", "15.00", "45.00", "10.00", False, 14),
                     AppName.SWIGGY: ("135.00", "12.00", "40.00", "8.00", False, 11),
                     AppName.MAGICPIN: ("119.00", "10.00", "29.00", "4.00", False, 22),
-                },
-            ),
-            (
-                "Starbucks",
-                "Java Chip Frappuccino (Grande)",
-                "Cafe & Beverages",
-                True,
-                {
-                    AppName.ZOMATO: ("415.00", "25.00", "49.00", "10.00", False, 4),
-                    AppName.SWIGGY: ("405.00", "22.00", "44.00", "8.00", False, 7),
-                    AppName.MAGICPIN: ("375.00", "15.00", "32.00", "4.00", True, 30),
-                },
-            ),
-            (
-                "Starbucks",
-                "Caffe Latte (Grande)",
-                "Cafe & Beverages",
-                True,
-                {
-                    AppName.ZOMATO: ("345.00", "20.00", "49.00", "10.00", False, 6),
-                    AppName.SWIGGY: ("339.00", "18.00", "44.00", "8.00", False, 9),
-                    AppName.MAGICPIN: ("315.00", "15.00", "32.00", "4.00", False, 18),
-                },
-            ),
-            (
-                "Starbucks",
-                "New York Cheesecake",
-                "Desserts",
-                True,
-                {
-                    AppName.ZOMATO: ("365.00", "20.00", "49.00", "10.00", False, 10),
-                    AppName.SWIGGY: ("355.00", "18.00", "44.00", "8.00", False, 12),
-                    AppName.MAGICPIN: ("329.00", "15.00", "32.00", "4.00", True, 45),
                 },
             ),
             (
@@ -625,10 +591,6 @@ class Command(BaseCommand):
                         if z_slug == "delhi-cp" and r_name == "McDonald's" and d_name == "McSpicy Chicken Burger":
                             outlet_url = "https://www.zomato.com/ncr/mcdonalds-connaught-place-new-delhi/order"
                             is_verified = True
-                        elif r_name == "Starbucks" and d_name == "Caffe Latte (Grande)":
-                            # Intentionally unverified slug to test guard
-                            outlet_url = "https://www.zomato.com/ncr/starbucks-unverified-slug/order"
-                            is_verified = False
                     elif app_name == AppName.SWIGGY:
                         real_url = f"https://www.swiggy.com/search?query={query_str}"
                         is_verified = True
